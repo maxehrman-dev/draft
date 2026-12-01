@@ -1,0 +1,10 @@
+{
+  "name": "nfl-auction-draft",
+  "private": true,
+  "description": "Spin an NFL team, bid on its players with $22, build a lineup, and simulate the season with 2 to 4 players.",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test",
+    "check-rosters": "node tools/check-rosters.mjs --depth"
+  }
+}

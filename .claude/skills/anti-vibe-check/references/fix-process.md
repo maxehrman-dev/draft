@@ -1,0 +1,16 @@
+# The Fix Process
+
+The shape: constrain the AI before it builds, feed it real material instead of letting it invent, then audit and iterate. Every step exists because skipping it produces a specific tell.
+
+1. **Write design rules before building** (a `DESIGN.md`). Brand (name, one line, audience); colors with hex and the rule that the accent is for primary actions only; heading and body fonts plus the size scale (body at least 16px); spacing scale (multiples of 4 and 8) and side margins; components (radius, one primary button per screen, button padding); copy rules; and an explicit Do Not list (no purple/blue gradients, no glassmorphism, no sparkle icons, no emoji icons or headings, no buzzwords, no lorem ipsum, no placeholder screens). Reference it in every session. In this repo the existing tokens in `src/styles.css` and the rules in `CLAUDE.md` serve this role.
+2. **Start from references, not adjectives.** 5 to 10 screenshots of real shipped screens (Mobbin, Dribbble, Pinterest) covering home, list, detail, form and paywall types. "Use these for layout, spacing and density. Use our fonts and colors. If a reference conflicts with the design rules, the rules win; tell me."
+3. **Copy real components** (21st.dev, Aceternity UI, React Bits) instead of inventing them, then restyle to the design rules. Keep their hover, pressed, disabled and focus states.
+4. **Be specific, including what to avoid.** Prompt skeleton: the screen's job, a reference product or screenshot, concrete properties, the real data it shows, the avoid list copied from Do Not.
+5. **Borrow one trusted product's design language** (Stripe for forms and trust, Airbnb for browsing and cards, Apple for restraint). One per project. Say what transfers (spacing, hierarchy, restraint) and what doesn't (content, brand, colors).
+6. **Use an audit tool or skill**, screen by screen, reviewing each pass. Pass order: spacing and colors, then fonts, icons, layout, animation. For security, run the audit, fix, run again (about half the bugs per run).
+7. **Work from a real design system** where one exists (e.g. Apple HIG for iOS). For a new product, survey distinctive apps in the category and compare 2 or 3 genuinely different directions side by side before writing code; record the pick in the design rules.
+8. **Lock the style guide** once screens look right: update the rules with what finished screens actually use, with one example each, and flag drift. Wireframe key screens yourself when prompting stops converging.
+9. **Never accept the first output.** Review loop per screen: visual pass (tells, spacing, type, color, states), behavior pass (tap twice, back mid flow, kill the connection, rotate, deny permissions), copy pass (claims, buzzwords, labels). Send corrections as a numbered list of specific defects: "Fix these: 1) ..., 2) .... Change nothing else. List how you verified each one."
+10. **Run the security work order** in `security.md` before every launch, then verify a sample yourself.
+
+The one instruction that makes the loop work: do not report done until the work has been checked against the design rules and this checklist. "Make no mistakes" adds nothing because it names nothing; every effective instruction names a thing.

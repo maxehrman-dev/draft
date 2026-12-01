@@ -1,0 +1,61 @@
+# Sources
+
+Pulled from about 300 Instagram posts by designers and developers, with full lists extracted from the 57 most detailed. Statistics and legal figures are as stated by these sources and have not been independently verified.
+
+- 8 AI tells and what to do instead: https://www.instagram.com/p/DfWV1wpH5yK/
+- 15 tells your app was vibe coded: https://www.instagram.com/reel/DfPZBbABzET/
+- How to spot a vibe coded website: https://www.instagram.com/reel/DYiLr5dPXFq/
+- Make vibe coded apps not feel AI generated: https://www.instagram.com/reel/DVUoRIvArgc/
+- Five tips against entrepreneurial slop: https://www.instagram.com/reel/DZ-kiGnoLNL/
+- Unslop before and after: https://www.instagram.com/reel/Df9CCTPPAgb/
+- 5 rules to avoid a cheap AI look (60-30-10, tinted grays): https://www.instagram.com/reel/Df9fWE8hcgI/
+- 6 UI mistakes making websites look cheap: https://www.instagram.com/p/DYSIAb9j20I/
+- Why your UI looks cheap, 9 mistakes: https://www.instagram.com/p/DZ749ZsGCwC/
+- The 15 UX rules every app needs: https://www.instagram.com/reel/DcmoHfNJDWO/
+- Mobile UI spacing, exact pixels: https://www.instagram.com/p/DSKrSNhEzDg/
+- 20 UI design rules in 37 seconds: https://www.instagram.com/reel/DfzMFFwxA16/
+- 6 nav rules: https://www.instagram.com/reel/Df_GW0ZKXAA/
+- 5 UX mistakes that make an app feel cheap: https://www.instagram.com/p/Dd8NaUCEgYC/
+- Vibe Coding 101, Security Edition Part 2: https://www.instagram.com/p/DUYMVSlDZnd/
+- The vibe coded cafe menu, broken live: https://www.instagram.com/reel/DZdTgjbAnNF/
+- The Wall of Shame of vibe coded apps: https://www.instagram.com/reel/DXhN739m2NM/
+- The 18 point stress test: https://www.instagram.com/reel/DgGxg_lyVjo/
+- The happy path trap: https://www.instagram.com/reel/Dac7MXVOe4T/
+- Hick's Law, 5 rules for one action per screen: https://www.instagram.com/reel/Derh6MRlvot/
+- Success states, confirmation sized to the action: https://www.instagram.com/reel/DZYfsYPv1-l/
+- Legal exposure, sued before your first sale: https://www.instagram.com/reel/DdbYNbdIP2e/
+- SEO for vibe coded apps, crawlers see an empty page: https://www.instagram.com/reel/De6Kmb7isAz/
+- Apple design guidelines as Claude skills: https://www.instagram.com/reel/DealWqfggFv/
+- Design skill that studies your category first: https://www.instagram.com/reel/DentxX_jGLo/
+- 10 CSS rules to give your AI agent: https://www.instagram.com/reel/DfxOhZmyLXz/
+- How interruptions break your app, 13 tests: https://www.instagram.com/reel/DgWDUqku3HB/
+- The security audit prompt for Claude: https://www.instagram.com/reel/Dc-RuI0Jkel/
+- Email link verification loses 1 in 7 signups: https://www.instagram.com/reel/Df-v5w_SdQ5/
+- 5 tells, optimistic UI and offline queueing: https://www.instagram.com/reel/DfsSmpCNjCA/
+- Why your app is slow, the 6 causes: https://www.instagram.com/reel/DgG3wdrhjiS/
+- Make your app look like a 10/10: https://www.instagram.com/reel/DgX7Ge1Mw42/
+- 10 security attacks and their fixes: https://www.instagram.com/reel/DfwlYVgAgNm/
+- Animation vocabulary, 20 named effects: https://www.instagram.com/reel/DgYO7KYRrdQ/
+- The vibe coded legal checklist, 19 items: https://www.instagram.com/reel/DgX6BWhR3AJ/
+- 10 tiny design fixes in 40 seconds: https://www.instagram.com/reel/DgYqVUvJdrU/
+- 10 invisible UX details: https://www.instagram.com/reel/DgYitZrvLkW/
+- Disney animation principles and UX laws: https://www.instagram.com/reel/DgNk0EKuSu6/
+- Layout shift moves the button mid tap: https://www.instagram.com/reel/DgYlTgIpdv9/
+- 20 tips to unslop AI designs: https://www.instagram.com/reel/Df2bCxfjESX/
+- Signs your app was vibecoded and hackable: https://www.instagram.com/reel/DfGY9xbye1H/
+- 9 ways your vibe coded app breaks: https://www.instagram.com/reel/DgXlqFrBbbG/
+- The 3 second test for landing pages: https://www.instagram.com/reel/DgYGx0kDgPO/
+- Quick UX prompts (eyebrow text): https://www.instagram.com/reel/DgYZME1P7vC/
+- 20 features you can tell Claude to add: https://www.instagram.com/reel/DeLUE2kuMQw/
+- The password field, designed validation: https://www.instagram.com/reel/Dfm33XyhRN3/
+- 10 design tips, pulse confirm and shared layout: https://www.instagram.com/reel/DgOXXIOtR2O/
+- Redesigning an AI sign in screen: https://www.instagram.com/reel/DgI9usSyEJG/
+- 10 splash screen ideas: https://www.instagram.com/reel/DgYqNXOR27g/
+- 19 animation terms for your AI agent: https://www.instagram.com/reel/Df7ehKURrLy/
+- 20 animation rules, exact values: https://www.instagram.com/reel/DgQVS1SR235/
+- 20 ways to make beautiful AI animations: https://www.instagram.com/reel/DfXKRDQRBS_/
+- Your logo is 10% of your brand: https://www.instagram.com/reel/Dedd9fFPp_S/
+- Canonical tags, one page one address: https://www.instagram.com/reel/DgYpFkcBeRL/
+- 20 SEO checks for your vibecoded website: https://www.instagram.com/reel/Dd9pQZJSckE/
+- AEO, getting AI search to mention your product: https://www.instagram.com/reel/De3mesKiMqP/
+- 8 things to do the day you launch your website: https://www.instagram.com/reel/DdZUACcvK0S/

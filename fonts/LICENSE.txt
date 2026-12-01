@@ -1,0 +1,2 @@
+Inter (rsms.me/inter) and Oswald (Vernon Adams) are licensed under the SIL Open Font License 1.1: https://openfontlicense.org
+Latin subsets copied from Google Fonts so the game never sends visitor data to a font CDN.
