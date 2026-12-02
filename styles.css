@@ -237,6 +237,8 @@ ol.rules b { color: var(--text); }
 .finish.champ { color: var(--gold); }
 .finish.in { color: var(--green); }
 .finish.out { color: var(--red); }
+/* Made the playoffs but lost: a plain result, not a win colour */
+.finish.made { color: var(--text); }
 .standings { width: 100%; border-collapse: collapse; font-size: 13px; }
 .standings td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .standings tr.me td { color: var(--gold); font-weight: 700; }

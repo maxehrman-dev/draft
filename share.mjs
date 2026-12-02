@@ -171,17 +171,17 @@ export async function renderShareCard(game, { legacy = null, siteUrl = "" } = {}
     ctx.fillText(fit(ctx, game.players[i].name.toUpperCase(), colW - 150), x + 28, y + 64);
     ctx.textAlign = "right";
     ctx.fillStyle = "#f2c14e";
-    ctx.fillText(`${res.ratings[i].ovr}`, x + colW - 28, y + 64);
+    ctx.fillText(res.ratings[i].avg.toFixed(1), x + colW - 28, y + 64);
     ctx.fillStyle = "rgba(255,255,255,0.55)";
     ctx.font = `600 15px ${BODY}`;
-    ctx.fillText("TEAM OVR", x + colW - 28, y + 86);
+    ctx.fillText("AVG OVR", x + colW - 28, y + 86);
 
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffffff";
     ctx.font = `700 30px ${HEAD}`;
     const rec = `${season.w}-${season.l}${season.t ? `-${season.t}` : ""}`;
     ctx.fillText(`${rec}  ·  ${season.seed ? `${season.conf} #${season.seed} seed` : `${season.conf} #${season.rank}`}`, x + 28, y + 128);
-    ctx.fillStyle = season.finishLevel === 5 ? "#f2c14e" : season.finishLevel > 0 ? "#86efac" : "#fca5a5";
+    ctx.fillStyle = season.finishLevel === 5 ? "#f2c14e" : season.finishLevel > 0 ? "#f6f1ee" : "#fca5a5";
     ctx.font = `600 22px ${BODY}`;
     ctx.fillText(fit(ctx, season.finish, colW - 56), x + 28, y + 162);
 
@@ -243,7 +243,8 @@ function drawFooter(ctx, res, legacy, siteUrl) {
   ctx.textAlign = "left";
   ctx.fillStyle = "#f2c14e";
   ctx.font = `700 30px ${HEAD}`;
-  ctx.fillText(fit(ctx, `SUPER BOWL CHAMPION: ${res.champion.name.toUpperCase()}`, W - 120), 60, 1236);
+  // Only worth saying when one of the drafted teams won it.
+  if (String(res.champion.id).startsWith("U")) ctx.fillText(fit(ctx, `SUPER BOWL CHAMPION: ${res.champion.name.toUpperCase()}`, W - 120), 60, 1236);
   ctx.fillStyle = "rgba(255,255,255,0.65)";
   ctx.font = `500 24px ${BODY}`;
   const legacyText = legacy
@@ -322,9 +323,9 @@ function drawMultiplayer(ctx, game, res, lineups, logos, faces) {
     ctx.fillText(fit(ctx, `${k + 1}. ${game.players[i].name.toUpperCase()}`, colW - 120), x + 24, y + 50);
     ctx.textAlign = "right";
     ctx.fillStyle = "#f2c14e";
-    ctx.fillText(`${res.ratings[i].ovr}`, x + colW - 24, y + 50);
+    ctx.fillText(res.ratings[i].avg.toFixed(1), x + colW - 24, y + 50);
     ctx.textAlign = "left";
-    ctx.fillStyle = season.finishLevel === 5 ? "#f2c14e" : season.finishLevel > 0 ? "#86efac" : "#fca5a5";
+    ctx.fillStyle = season.finishLevel === 5 ? "#f2c14e" : season.finishLevel > 0 ? "#f6f1ee" : "#fca5a5";
     ctx.font = `600 18px ${BODY}`;
     const rec = `${season.w}-${season.l}${season.t ? `-${season.t}` : ""}`;
     ctx.fillText(fit(ctx, `${rec} · ${season.finish}`, colW - 48), x + 24, y + 80);

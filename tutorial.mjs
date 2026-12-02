@@ -77,8 +77,8 @@ export function tutorialSteps(n, which, ui) {
   const pass = {
     title: "Open the bidding, or pass",
     body: many
-      ? "The spinner opens at any price up to their max bid, or passes it to the next player. Every pick gets drafted: the last player who can use that team has to open it, even at $1."
-      : "The spinner opens at any price up to their max bid. Not interested? Pass, and the other player has to open it instead, even at $1. Every pick gets drafted.",
+      ? "The spinner opens at any price up to their max bid, or passes it to the next player. If everyone passes, nobody takes that pick and the next player spins."
+      : "The spinner opens at any price up to their max bid. Not interested? Pass, and the other player can open it instead. If you both pass, nobody takes that pick and the other player spins.",
     pic: P.open
   };
   const season = {

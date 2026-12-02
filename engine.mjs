@@ -162,10 +162,11 @@ export function nextOpener(state) {
 }
 
 // What happens if the current opener passes: "handoff" (the next player who can use this team gets to
-// open), or null. Nobody can pass a pick into thin air: the last player who could open it has to.
+// open) or "skip" (everyone passed: nobody takes this pick and the next player spins).
+// Passing is always allowed. Once every team has been shown, the wheel can land on a team again.
 export function declineOutcome(state) {
   if (state.phase !== "draft" || state.step !== "open") return null;
-  return nextOpener(state) !== null ? "handoff" : null;
+  return nextOpener(state) !== null ? "handoff" : "skip";
 }
 
 function passTurn(state) {
@@ -278,7 +279,10 @@ export function applyAction(state, action, actor) {
         state.opener = next;
         addLog(state, `${me.name} passed on the ${t.name} pick. ${state.players[next].name} can open the bidding.`);
       } else {
-        return fail("You're the last player who can open this pick, so you have to open the bidding.");
+        addLog(state, `${me.name} passed. Nobody takes the ${t.name} pick.`);
+        state.lastSkip = { id: (state.lastSkip?.id || 0) + 1, team: state.team, by: actor };
+        state.team = null;
+        passTurn(state);
       }
       break;
     }
@@ -369,6 +373,12 @@ function round1(v) {
 }
 export function overall(r) {
   return Math.round(r.off * 0.62 + r.def * 0.3 + r.k * 0.08);
+}
+
+// The overall shown everywhere: the plain average OVR of the drafted players (one decimal), or null.
+export function lineupAverage(player) {
+  const picks = lineupEntries(player);
+  return picks.length ? Math.round((picks.reduce((sum, e) => sum + e.ovr, 0) / picks.length) * 10) / 10 : null;
 }
 
 export function userTeam(player) {
@@ -606,7 +616,9 @@ export function simulateAll(state) {
 
   const { places, reasons } = rankPlayers(seasons, showdown, roundRobin);
   return {
-    ratings: users.map((u) => ({ off: u.off, def: u.def, k: u.k, ovr: overall(u) })),
+    // `avg` is the overall players see (average OVR of the lineup); `ovr` is the position-weighted
+    // strength the simulation uses internally.
+    ratings: users.map((u, i) => ({ off: u.off, def: u.def, k: u.k, ovr: overall(u), avg: lineupAverage(state.players[i]) })),
     showdown,
     roundRobin,
     seasons,

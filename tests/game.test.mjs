@@ -241,45 +241,45 @@ test("playoffs: 7 seeds per conference, 13 games, one champion", () => {
   for (const g of res.playoffGames) assert.notEqual(g.score[0], g.score[1], "playoff games can't tie");
 });
 
-test("the spinner can pass, but then the other player has to open: no pick goes unclaimed", () => {
-  let handoffs = 0;
+test("both players can pass: then nobody takes the pick and the other player spins next", () => {
+  let skips = 0;
   for (let seed = 1; seed < 80; seed += 1) {
     const state = createGame({ mode: seed % 2 ? "current" : "alltime", players: [{ name: "A" }, { name: "B" }], seed });
     applyAction(state, { type: "spin" }, state.starter);
     const s = state.starter;
     const other = 1 - s;
     assert.equal(applyAction(state, { type: "decline" }, other).ok, false, "only the opener can pass");
-    const outcome = declineOutcome(state);
-    const r = applyAction(state, { type: "decline" }, s);
-    if (outcome !== "handoff") {
-      assert.equal(r.ok, false, "with nobody to hand it to, the spinner has to open");
-      continue;
+    assert.ok(declineOutcome(state), "passing is always allowed");
+    assert.equal(applyAction(state, { type: "decline" }, s).ok, true);
+    if (state.step === "open") {
+      assert.equal(openerOf(state), other);
+      assert.equal(applyAction(state, { type: "respin" }, s).ok, false, "no re-spin after passing");
+      assert.equal(applyAction(state, { type: "open", bid: 1 }, s).ok, false, "the passer can't open now");
+      assert.equal(declineOutcome(state), "skip");
+      const team = state.team;
+      assert.equal(applyAction(state, { type: "decline" }, other).ok, true, "the second player can pass too");
+      assert.equal(state.lastSkip.team, team);
     }
-    handoffs += 1;
-    assert.equal(r.ok, true);
-    assert.equal(openerOf(state), other);
-    assert.equal(state.step, "open");
-    assert.equal(applyAction(state, { type: "respin" }, s).ok, false, "no re-spin after passing");
-    assert.equal(applyAction(state, { type: "open", bid: 1 }, s).ok, false, "the passer can't open now");
-    assert.equal(declineOutcome(state), null);
-    assert.equal(applyAction(state, { type: "decline" }, other).ok, false, "both players can't pass");
-    assert.equal(applyAction(state, { type: "open", bid: 1 }, other).ok, true);
-    assert.ok(state.step === "bid" || state.step === "choose");
+    skips += 1;
+    assert.equal(state.step, "spin");
+    assert.equal(state.starter, other, "the next spin goes to the other player");
+    assert.equal(state.players[0].budget + state.players[1].budget, 2 * STARTING_BUDGET, "nobody paid");
   }
-  assert.ok(handoffs > 20, `handoffs ${handoffs}`);
+  assert.ok(skips > 70, `skips ${skips}`);
 });
 
-test("drafts where everyone passes whenever allowed still finish, with every spin drafted", () => {
+test("drafts with lots of passing still finish, and the wheel can repeat teams once all 32 are used", () => {
   for (const n of [2, 3, 4]) {
-    for (let seed = 300; seed < 320; seed += 1) {
+    for (let seed = 300; seed < 316; seed += 1) {
       const state = createGame({ mode: seed % 2 ? "current" : "alltime", players: Array.from({ length: n }, (_, i) => ({ name: `P${i}` })), seed });
+      let r = seed;
+      const coin = () => ((r = (r * 1103515245 + 12345) >>> 0) / 4294967296);
       let guard = 0;
-      let spins = 0;
-      while (state.phase === "draft" && guard++ < 4000) {
-        if (state.step === "spin") { applyAction(state, { type: "spin" }, state.starter); spins += 1; }
+      while (state.phase === "draft" && guard++ < 20000) {
+        if (state.step === "spin") assert.equal(applyAction(state, { type: "spin" }, state.starter).ok, true);
         else if (state.step === "open") {
           const o = openerOf(state);
-          if (declineOutcome(state)) assert.equal(applyAction(state, { type: "decline" }, o).ok, true);
+          if (coin() < 0.6) assert.equal(applyAction(state, { type: "decline" }, o).ok, true);
           else assert.equal(applyAction(state, { type: "open", bid: 1 }, o).ok, true);
         } else if (state.step === "bid") applyAction(state, { type: "pass" }, state.auction.turn);
         else if (state.step === "choose") {
@@ -289,9 +289,18 @@ test("drafts where everyone passes whenever allowed still finish, with every spi
         }
       }
       assert.equal(state.phase, "results", `${n} players, seed ${seed} never finished`);
-      assert.equal(spins, n * 9, "one spin per pick: nothing went unclaimed");
+      for (const p of state.players) assert.equal(totalOpen(p), 0);
     }
   }
+});
+
+test("everyone sees one overall: the average OVR of the nine players", () => {
+  const state = playRandomDraft("current", 515, 3);
+  state.players.forEach((p, i) => {
+    const entries = Object.values(p.lineup).flat().map((x) => teamEntries(state.mode, x.id.split(":")[1]).find((e) => e.id === x.id));
+    const avg = Math.round((entries.reduce((s, e) => s + e.ovr, 0) / entries.length) * 10) / 10;
+    assert.equal(state.results.ratings[i].avg, avg);
+  });
 });
 
 test("a passed pick replays identically for the online guest", () => {
@@ -358,23 +367,25 @@ test("bidding goes around the table: drop out and the last bidder standing wins"
   assert.equal(applyAction(state, { type: "raise", bid: 9 }, seat(1)).ok, false, "no bids once the pick is won");
 });
 
-test("with three players a pass goes to the next seat, and the last one who can use the team has to open", () => {
+test("with three players a pass goes to the next seat, and if everyone passes nobody takes the pick", () => {
   let chains = 0;
   for (let seed = 1; seed < 60; seed += 1) {
     const state = createGame({ mode: seed % 2 ? "current" : "alltime", players: [{ name: "A" }, { name: "B" }, { name: "C" }], seed });
     applyAction(state, { type: "spin" }, state.starter);
     const seen = [state.starter];
     let guard = 0;
-    while (declineOutcome(state) && guard++ < 5) {
+    while (state.step === "open" && guard++ < 5) {
+      const o = openerOf(state);
       const next = nextOpener(state);
-      assert.equal(applyAction(state, { type: "decline" }, openerOf(state)).ok, true);
-      assert.equal(openerOf(state), next);
-      assert.ok(!seen.includes(next), "nobody is offered the same pick twice");
-      seen.push(next);
+      assert.equal(applyAction(state, { type: "decline" }, o).ok, true);
+      if (state.step === "open") {
+        assert.equal(openerOf(state), next);
+        assert.ok(!seen.includes(next), "nobody is offered the same pick twice");
+        seen.push(next);
+      }
     }
     if (seen.length === 3) chains += 1;
-    assert.equal(state.step, "open", "the pick is still on the table");
-    assert.equal(applyAction(state, { type: "decline" }, openerOf(state)).ok, false, "the last one can't pass");
+    assert.equal(state.step, "spin", "everyone passed, so play moved on");
     for (const p of state.players) assert.equal(p.budget, 22);
   }
   assert.ok(chains > 20, `full pass chains: ${chains}`);

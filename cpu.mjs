@@ -2,6 +2,12 @@
 import { TEAMS, teamEntries } from "./data.mjs";
 import { canTake, maxBid, totalOpen, openerOf, declineOutcome } from "./engine.mjs";
 
+// Computers only pass while the wheel still has unseen teams for everyone's remaining picks,
+// so a table of computers always finishes.
+function roomToPass(g) {
+  return TEAMS.length - g.usedTeams.length > g.players.reduce((n, p) => n + totalOpen(p), 0);
+}
+
 export const LEVELS = {
   rookie: { label: "Rookie", blurb: "Bids on star power, ignores position", k: 0, naive: true, noise: 2.0, endgame: false, smart: false },
   pro: { label: "Pro", blurb: "Values positions, careful with money", k: 2.4, naive: false, noise: 1.2, endgame: true, smart: true },
@@ -59,7 +65,7 @@ export function cpuDecide(g, cpu, levelKey, rand = Math.random) {
     // The strongest rival interest, judged the way a careful player would.
     const theirs = Math.max(0, ...others.map((i) => pickValue(g, i, LEVELS.pro).value));
     const rivalCash = Math.max(0, ...others.map((i) => maxBid(g.players[i])));
-    const outcome = declineOutcome(g);
+    const outcome = roomToPass(g) ? declineOutcome(g) : null;
     // Someone passed this pick to us: take it for $1 if anything here helps, otherwise pass it on.
     if (openerOf(g) !== g.starter) {
       if (mine.value >= 2 || !outcome) return { action: { type: "open", bid: 1 }, peek: { bid: 1 } };
