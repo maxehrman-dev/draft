@@ -2,7 +2,7 @@
 // time they play with 3 or 4 players. Anyone can reopen it from "How to play".
 // Each step shows a small, non-interactive picture built from the game's real pieces.
 import { getEntry, getTeam } from "./data.mjs";
-import { STARTING_BUDGET, TOTAL_SLOTS, SKIPS_PER_PLAYER } from "./engine.mjs";
+import { STARTING_BUDGET, TOTAL_SLOTS } from "./engine.mjs";
 
 const SEEN_KEY = "nflad:tutorial:v1";
 
@@ -77,8 +77,8 @@ export function tutorialSteps(n, which, ui) {
   const pass = {
     title: "Open the bidding, or pass",
     body: many
-      ? `The spinner opens at any price up to their max bid, or passes and the next player can open it. If everyone passes, the pick goes unclaimed. A ${n}-player draft allows ${SKIPS_PER_PLAYER * n} unclaimed picks.`
-      : "The spinner opens at any price up to their max bid. Not interested? Pass, and the other player can open it instead. If you both pass, the pick goes unclaimed.",
+      ? "The spinner opens at any price up to their max bid, or passes it to the next player. Every pick gets drafted: the last player who can use that team has to open it, even at $1."
+      : "The spinner opens at any price up to their max bid. Not interested? Pass, and the other player has to open it instead, even at $1. Every pick gets drafted.",
     pic: P.open
   };
   const season = {

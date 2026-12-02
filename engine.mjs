@@ -107,7 +107,6 @@ export function createGame({ mode, players, seed = newSeed(), ranked = false }) 
     starter: 0,
     opener: 0,
     declined: [],
-    skips: 0,
     team: null,
     usedTeams: [],
     spin: { id: 0, team: null },
@@ -155,20 +154,6 @@ export function openerOf(state) {
   return state.opener ?? state.starter;
 }
 
-// Passing on a pick uses up a team. With two players that's only allowed while the wheel has more
-// unseen teams than picks still to make. Three or four players need more picks than there are teams,
-// so they get a fixed number of unclaimed picks per draft (two per player). Either way drafts always end.
-export const SKIPS_PER_PLAYER = 2;
-export function canSkipTeam(state) {
-  const left = TEAMS.length - state.usedTeams.length;
-  const picksLeft = state.players.reduce((n, p) => n + totalOpen(p), 0);
-  if (state.players.length === 2) return left > picksLeft;
-  return (state.skips || 0) < SKIPS_PER_PLAYER * state.players.length;
-}
-export function skipsLeft(state) {
-  return state.players.length === 2 ? null : Math.max(0, SKIPS_PER_PLAYER * state.players.length - (state.skips || 0));
-}
-
 // The next player who could open this pick if the current opener passes.
 export function nextOpener(state) {
   const o = openerOf(state);
@@ -176,12 +161,11 @@ export function nextOpener(state) {
   return nextSeat(state, o, (i) => !declined.includes(i) && teamUseful(state, i, state.team) && maxBid(state.players[i]) >= 1);
 }
 
-// What happens if the current opener passes: "handoff" (the next player may open),
-// "skip" (nobody takes this pick), or null (not allowed: they have to open).
+// What happens if the current opener passes: "handoff" (the next player who can use this team gets to
+// open), or null. Nobody can pass a pick into thin air: the last player who could open it has to.
 export function declineOutcome(state) {
   if (state.phase !== "draft" || state.step !== "open") return null;
-  if (nextOpener(state) !== null) return "handoff";
-  return canSkipTeam(state) ? "skip" : null;
+  return nextOpener(state) !== null ? "handoff" : null;
 }
 
 function passTurn(state) {
@@ -293,14 +277,8 @@ export function applyAction(state, action, actor) {
         state.declined = [...(state.declined || []), actor];
         state.opener = next;
         addLog(state, `${me.name} passed on the ${t.name} pick. ${state.players[next].name} can open the bidding.`);
-      } else if (outcome === "skip") {
-        addLog(state, `${me.name} passed. Nobody takes the ${t.name} pick.`);
-        state.skips = (state.skips || 0) + 1;
-        state.lastSkip = { id: (state.lastSkip?.id || 0) + 1, team: state.team, by: actor };
-        state.team = null;
-        passTurn(state);
       } else {
-        return fail("Not enough teams left on the wheel to pass. Open the bidding.");
+        return fail("You're the last player who can open this pick, so you have to open the bidding.");
       }
       break;
     }

@@ -1,7 +1,7 @@
 // NFL Auction Draft — UI and game flow.
 import { TEAMS, MODES, getTeam, logoUrl, teamEntries, getEntry } from "./data.mjs";
 import {
-  createGame, applyAction, replayGame, teamUseful, openerOf, declineOutcome, nextOpener, auctionRivals, skipsLeft, eloUpdateMulti, MIN_PLAYERS, MAX_PLAYERS, spinnableTeams, cleanName, cleanElo, maxBid, totalOpen, openSlots, canTake, isTaken, lineupEntries,
+  createGame, applyAction, replayGame, teamUseful, openerOf, declineOutcome, nextOpener, auctionRivals, eloUpdateMulti, MIN_PLAYERS, MAX_PLAYERS, spinnableTeams, cleanName, cleanElo, maxBid, totalOpen, openSlots, canTake, isTaken, lineupEntries,
   eloUpdate, legacyTier, LEGACY_START, STARTING_BUDGET, TOTAL_SLOTS, RESPINS_PER_PLAYER
 } from "./engine.mjs";
 import { hostRoom, joinRoom, makeRoomId } from "./net.mjs";
@@ -699,7 +699,7 @@ function renderHome() {
   const ready = Boolean(app.mode && p.name.trim());
   root.innerHTML = `${topbar()}
   <section class="hero">
-    <h1>NFL Auction <span class="gold">Draft</span></h1>
+    <h1>NFL Auction <span class="accent">Draft</span></h1>
     <p>Spin a team. Bid on its players. Build a 9-man lineup with $${STARTING_BUDGET}, then simulate the showdown, a 17-game season and the playoffs.</p>
   </section>
   <div class="home-grid">
@@ -952,7 +952,7 @@ function popupFor(g) {
         key: `handoff:${g.rev}`,
         tone: "alert",
         html: `${logo}<h3>${nameList(g.declined || [g.starter])} passed</h3>
-          <p>Nobody has bid on the ${team} pick. ${you(o)} can open the bidding, or pass${outcome === "handoff" ? ` and ${esc(pname(nextOpener(g)))} gets the chance` : " and it goes unclaimed"}.</p>
+          <p>Nobody has bid on the ${team} pick. ${outcome === "handoff" ? `${you(o)} can open the bidding, or pass and ${esc(pname(nextOpener(g)))} decides.` : `${you(o)} ${local ? "is" : "are"} the last one who can open it, so ${local ? "they have" : "you have"} to. $1 is fine.`}</p>
           <div class="pop-actions"><button class="btn primary" data-act="open-bid" data-v="1">Open at $1</button><button class="btn" data-act="pop-focus">Pick an amount</button></div>
           ${outcome ? `<button class="btn ghost block" data-act="decline">Pass on it too</button>` : ""}`
       };
@@ -981,11 +981,9 @@ function popupFor(g) {
   }
   if (g.step === "spin") {
     const s = g.starter;
-    const skipped = g.lastSkip && last?.type === "decline" ? g.lastSkip : null;
     // Online, you already know what you just picked: only the opponent's pick gets a popup.
-    const award = !skipped && g.lastAward && last?.type === "choose" && (local || g.lastAward.player !== app.me) ? g.lastAward : null;
+    const award = g.lastAward && last?.type === "choose" && (local || g.lastAward.player !== app.me) ? g.lastAward : null;
     let lead = "";
-    if (skipped) lead = `<p class="pop-note">Nobody took the ${esc(getTeam(skipped.team).name)} pick.</p>`;
     if (award) {
       const e = getEntry(award.entryId);
       lead = `<div class="pop-pick">${faceHtml(e)}<div><b>${esc(pname(award.player))}</b> took <b>${esc(e.name)}</b><div class="small muted">${e.pos} · ${e.ovr} OVR · $${award.price}</div></div></div>`;
@@ -1175,14 +1173,9 @@ function openPanel(g) {
   const rivals = g.players.map((_, i) => i).filter((i) => i !== s && !(g.declined || []).includes(i) && teamUseful(g, i, g.team) && maxBid(g.players[i]) >= 2);
   const outcome = declineOutcome(g);
   const next = outcome === "handoff" ? nextOpener(g) : null;
-  const left = skipsLeft(g);
-  const passBtn = outcome
-    ? `<button class="btn block" data-act="decline">Pass · ${outcome === "handoff" ? `${esc(pname(next))} can open instead` : "nobody takes this pick"}</button>${
-        outcome === "skip" && left != null ? `<p class="hint">${left} unclaimed pick${left === 1 ? "" : "s"} left this draft.</p>` : ""
-      }`
-    : `<p class="hint">${left === 0 ? "This draft is out of unclaimed picks" : "Too few teams are left on the wheel to pass"}, so this pick has to be opened.</p>`;
+  const passBtn = outcome ? `<button class="btn block" data-act="decline">Pass · ${esc(pname(next))} has to decide</button>` : "";
   return `<div class="stack">
-    ${handed ? `<p class="choose-line"><b>${nameList(g.declined || [g.starter])}</b> passed. ${app.role === "local" ? esc(pname(s)) : "You"} can open the bidding, or pass too.</p>` : ""}
+    ${handed ? `<p class="choose-line"><b>${nameList(g.declined || [g.starter])}</b> passed. ${app.role === "local" ? esc(pname(s)) : "You"} ${outcome ? "can open the bidding, or pass it on." : `${app.role === "local" ? "has" : "have"} to open the bidding.`}</p>` : ""}
     ${pickCard(g)}
     <div class="row" style="justify-content:space-between">
       <div class="stepper"><button data-act="bid-dec" aria-label="Lower opening bid">−</button><output id="bid-out">$${app.ui.bid}</output><button data-act="bid-inc" aria-label="Raise opening bid">+</button></div>
@@ -1195,7 +1188,9 @@ function openPanel(g) {
         ? `${esc(pname(rivals[0]))} can raise up to $${maxBid(g.players[rivals[0]])}. Win it and you choose any player here who fits your lineup.`
         : rivals.length
           ? `${nameList(rivals)} can bid against you. Win it and you choose any player here who fits your lineup.`
-          : `Nobody else can use anyone on this team, so the pick is yours at your opening price. Open at $1.`
+          : handed
+            ? `Nobody else can bid on it now, so the pick is yours at your opening price. $1 is enough.`
+            : `Nobody else can use anyone on this team, so ${app.role === "local" ? `${esc(pname(s))} has` : "you have"} to open it, and it's yours at the opening price. $1 is enough.`
     }</p>
   </div>`;
 }
@@ -1325,7 +1320,7 @@ class Wheel {
       ctx.moveTo(0, 0);
       ctx.arc(0, 0, R, a0, a0 + s);
       ctx.closePath();
-      ctx.fillStyle = t.colors[0] === "#000000" ? "#1f2937" : t.colors[0];
+      ctx.fillStyle = t.colors[0] === "#000000" ? "#2a2122" : t.colors[0];
       ctx.globalAlpha = eligible && !eligible.has(t.id) ? 0.22 : 1;
       ctx.fill();
       ctx.globalAlpha = 1;
@@ -1353,7 +1348,7 @@ class Wheel {
     ctx.beginPath();
     ctx.arc(0, 0, R, 0, Math.PI * 2);
     ctx.lineWidth = 6 * (W / 340);
-    ctx.strokeStyle = "#facc15";
+    ctx.strokeStyle = "#f2c14e";
     ctx.stroke();
     ctx.restore();
   }

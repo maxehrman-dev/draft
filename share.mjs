@@ -7,7 +7,8 @@ const W = 1080;
 const H = 1350;
 const HEAD = "'Oswald', 'Impact', 'Arial Narrow', sans-serif";
 const BODY = "'Inter', 'Helvetica Neue', Arial, sans-serif";
-const P_COLORS = ["#38bdf8", "#fb923c", "#2dd4bf", "#f472b6"];
+const P_COLORS = ["#60a5fa", "#fb923c", "#2dd4bf", "#f472b6"];
+const RED = "#d91f2c";
 
 function loadImage(url) {
   return new Promise((resolve) => {
@@ -96,8 +97,8 @@ export async function renderShareCard(game, { legacy = null, siteUrl = "" } = {}
 
   // Background: night-game field with yard lines.
   const bg = ctx.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, "#0b1220");
-  bg.addColorStop(1, "#06140d");
+  bg.addColorStop(0, "#161112");
+  bg.addColorStop(1, "#070606");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
   ctx.strokeStyle = "rgba(255,255,255,0.045)";
@@ -110,9 +111,11 @@ export async function renderShareCard(game, { legacy = null, siteUrl = "" } = {}
   }
 
   // Header
+  ctx.fillStyle = RED;
+  ctx.fillRect(0, 0, W, 14);
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
-  ctx.fillStyle = "#facc15";
+  ctx.fillStyle = RED;
   ctx.font = `700 30px ${HEAD}`;
   ctx.fillText(`NFL AUCTION DRAFT · ${game.mode === "alltime" ? "ALL-TIME" : "CURRENT"} ROSTERS`, 60, 82);
 
@@ -167,7 +170,7 @@ export async function renderShareCard(game, { legacy = null, siteUrl = "" } = {}
     ctx.font = `700 40px ${HEAD}`;
     ctx.fillText(fit(ctx, game.players[i].name.toUpperCase(), colW - 150), x + 28, y + 64);
     ctx.textAlign = "right";
-    ctx.fillStyle = "#facc15";
+    ctx.fillStyle = "#f2c14e";
     ctx.fillText(`${res.ratings[i].ovr}`, x + colW - 28, y + 64);
     ctx.fillStyle = "rgba(255,255,255,0.55)";
     ctx.font = `600 15px ${BODY}`;
@@ -178,7 +181,7 @@ export async function renderShareCard(game, { legacy = null, siteUrl = "" } = {}
     ctx.font = `700 30px ${HEAD}`;
     const rec = `${season.w}-${season.l}${season.t ? `-${season.t}` : ""}`;
     ctx.fillText(`${rec}  ·  ${season.seed ? `${season.conf} #${season.seed} seed` : `${season.conf} #${season.rank}`}`, x + 28, y + 128);
-    ctx.fillStyle = season.finishLevel === 5 ? "#facc15" : season.finishLevel > 0 ? "#86efac" : "#fca5a5";
+    ctx.fillStyle = season.finishLevel === 5 ? "#f2c14e" : season.finishLevel > 0 ? "#86efac" : "#fca5a5";
     ctx.font = `600 22px ${BODY}`;
     ctx.fillText(fit(ctx, season.finish, colW - 56), x + 28, y + 162);
 
@@ -221,7 +224,7 @@ export async function renderShareCard(game, { legacy = null, siteUrl = "" } = {}
       ctx.font = `600 22px ${BODY}`;
       ctx.fillText(fit(ctx, e.name, colW - 230), x + 124, ry + 27);
       ctx.textAlign = "right";
-      ctx.fillStyle = "#facc15";
+      ctx.fillStyle = "#f2c14e";
       ctx.font = `700 22px ${HEAD}`;
       ctx.fillText(String(e.ovr), x + colW - 82, ry + 28);
       ctx.fillStyle = "rgba(255,255,255,0.6)";
@@ -238,7 +241,7 @@ export async function renderShareCard(game, { legacy = null, siteUrl = "" } = {}
 
 function drawFooter(ctx, res, legacy, siteUrl) {
   ctx.textAlign = "left";
-  ctx.fillStyle = "#facc15";
+  ctx.fillStyle = "#f2c14e";
   ctx.font = `700 30px ${HEAD}`;
   ctx.fillText(fit(ctx, `SUPER BOWL CHAMPION: ${res.champion.name.toUpperCase()}`, W - 120), 60, 1236);
   ctx.fillStyle = "rgba(255,255,255,0.65)";
@@ -294,7 +297,7 @@ function drawMultiplayer(ctx, game, res, lineups, logos, faces) {
   const slotW = (W - 120) / n;
   res.places.forEach((i, k) => {
     const cx = 60 + slotW * k + slotW / 2;
-    ctx.fillStyle = k === 0 ? "#facc15" : "rgba(255,255,255,0.75)";
+    ctx.fillStyle = k === 0 ? "#f2c14e" : "rgba(255,255,255,0.75)";
     ctx.font = `700 44px ${HEAD}`;
     ctx.fillText(String(k + 1), cx, 356);
     ctx.fillStyle = P_COLORS[i];
@@ -318,10 +321,10 @@ function drawMultiplayer(ctx, game, res, lineups, logos, faces) {
     ctx.font = `700 30px ${HEAD}`;
     ctx.fillText(fit(ctx, `${k + 1}. ${game.players[i].name.toUpperCase()}`, colW - 120), x + 24, y + 50);
     ctx.textAlign = "right";
-    ctx.fillStyle = "#facc15";
+    ctx.fillStyle = "#f2c14e";
     ctx.fillText(`${res.ratings[i].ovr}`, x + colW - 24, y + 50);
     ctx.textAlign = "left";
-    ctx.fillStyle = season.finishLevel === 5 ? "#facc15" : season.finishLevel > 0 ? "#86efac" : "#fca5a5";
+    ctx.fillStyle = season.finishLevel === 5 ? "#f2c14e" : season.finishLevel > 0 ? "#86efac" : "#fca5a5";
     ctx.font = `600 18px ${BODY}`;
     const rec = `${season.w}-${season.l}${season.t ? `-${season.t}` : ""}`;
     ctx.fillText(fit(ctx, `${rec} · ${season.finish}`, colW - 48), x + 24, y + 80);
@@ -335,7 +338,7 @@ function drawMultiplayer(ctx, game, res, lineups, logos, faces) {
       ctx.font = `600 16px ${BODY}`;
       ctx.fillText(fit(ctx, e.name, colW - 170), x + 92, ry + 18);
       ctx.textAlign = "right";
-      ctx.fillStyle = "#facc15";
+      ctx.fillStyle = "#f2c14e";
       ctx.font = `700 16px ${HEAD}`;
       ctx.fillText(String(e.ovr), x + colW - 62, ry + 19);
       ctx.fillStyle = "rgba(255,255,255,0.6)";

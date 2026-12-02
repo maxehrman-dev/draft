@@ -54,7 +54,7 @@ Each finding: `file:line`, what is wrong, the concrete fix with numbers ("card p
 
 - **Stack:** vanilla ES modules, no framework, no build. Items about shadcn, Lucide, React Query, native tab bars and App Store review don't apply.
 - **Run it:** `npm start` (http://127.0.0.1:3000/). Screenshot at 390px and 1280px. The game is dark-only; check contrast on the muted grey and on the four player colors.
-- **Tokens** live at the top of `styles.css`: `--bg`, `--card`, `--card2`, `--line`, `--text`, `--muted`, `--gold` (the one accent: primary buttons and money), `--green`/`--red` (status only), `--p0`..`--p3` (player colors). No raw hex in new component CSS.
+- **Tokens** live at the top of `styles.css` (red-and-black casino theme): `--bg`, `--card`, `--card2`, `--line`, `--text`, `--muted`, `--accent` (red: primary buttons, focus, the active player, at most 3 per screen), `--gold` (money, overalls, the wheel rim only), `--green`/`--red` (status only), `--p0`..`--p3` (player colors). Selected options use the ivory chip (`--text` on `--bg`), not red. No raw hex in new component CSS.
 - **Type:** Oswald for headings, Inter for body, both self-hosted in `fonts/`. Don't add a third family.
 - **Numbers:** money, overalls, scores and records use `font-variant-numeric: tabular-nums`. Every number on screen comes from the engine; never invent stats.
 - **Copy:** short, sports-plain, verb-first buttons ("Open bidding at $3", "Pass · drop out at $4"). No emoji, em dash chains or eyebrow text.
