@@ -9,6 +9,7 @@ const PEER_SCRIPTS = [
 const ID_PREFIX = "nflad-";
 const PING_MS = 4000;
 const STALE_MS = 13000;
+const CONNECT_MS = 12000;
 
 let peerLoad = null;
 // The PeerJS browser bundle exposes the class as window.Peer and/or window.peerjs.Peer depending on version.
@@ -63,6 +64,8 @@ class Link {
     this.handlers = { message: () => {}, status: () => {} };
     this.lastSeen = 0;
     this.pinger = null;
+    this.seen = new Map(); // host only: guest id -> last time we heard from them
+    this.gone = new Set(); // host only: guests we reported as gone
   }
   on(evt, fn) {
     this.handlers[evt] = fn;
@@ -74,6 +77,13 @@ class Link {
   }
   receive(msg, from) {
     this.lastSeen = Date.now();
+    if (from) {
+      // Someone we haven't met (say, this page just reloaded): the game asks them to say hello.
+      if (!this.seen.has(from) && msg?.t === "ping") this.handlers.message({ t: "_new" }, from);
+      this.seen.set(from, this.lastSeen);
+      // A phone that was asleep starts talking again on the same connection.
+      if (this.gone.delete(from)) this.handlers.message({ t: "_back" }, from);
+    }
     if (this.status !== "connected") this.emitStatus("connected");
     if (msg && msg.t === "ping") return;
     this.handlers.message(msg, from);
@@ -83,11 +93,22 @@ class Link {
     this.lastSeen = Date.now();
     this.pinger = setInterval(() => {
       this.send({ t: "ping" });
-      if (this.status === "connected" && Date.now() - this.lastSeen > STALE_MS) this.emitStatus("waiting", "The other players went quiet…");
+      const now = Date.now();
+      // A closed tab or a dead phone doesn't always send a goodbye, so silence counts as leaving.
+      for (const [id, at] of this.seen) if (now - at > STALE_MS) this.markGone(id);
+      if (this.status === "connected" && now - this.lastSeen > STALE_MS) {
+        this.emitStatus("waiting", "The other players went quiet…");
+        this.reconnect?.();
+      }
     }, PING_MS);
   }
   stopPing() {
     clearInterval(this.pinger);
+  }
+  markGone(id) {
+    if (!this.seen.delete(id)) return;
+    this.gone.add(id);
+    this.handlers.message({ t: "_gone" }, id);
   }
 }
 
@@ -122,6 +143,7 @@ class BcGuest extends Link {
   }
   send(msg) {
     this.ch.postMessage({ to: "host", from: this.id, msg });
+    return true;
   }
   close() {
     this.stopPing();
@@ -145,8 +167,10 @@ class PeerHost extends Link {
       Peer = await loadPeerJs();
     } catch (error) {
       this.emitStatus("error", error.message);
+      this.retryTimer = setTimeout(() => this.start(), 5000);
       return;
     }
+    if (this.closed) return;
     this.peer = new Peer(ID_PREFIX + this.roomId, { debug: 0 });
     this.peer.on("open", () => {
       this.retries = 0;
@@ -161,19 +185,17 @@ class PeerHost extends Link {
       conn.on("close", () => {
         if (this.conns.get(conn.peer) !== conn) return;
         this.conns.delete(conn.peer);
-        this.handlers.message({ t: "_gone" }, conn.peer);
+        this.markGone(conn.peer);
         if (!this.conns.size) this.emitStatus("waiting", "Everyone disconnected. They can reopen the link to rejoin.");
       });
     });
-    this.peer.on("disconnected", () => {
-      if (!this.peer.destroyed) setTimeout(() => this.peer.reconnect(), 1500);
-    });
+    this.peer.on("disconnected", () => rejoinServer(this));
     this.peer.on("error", (err) => {
       if (err.type === "unavailable-id" && this.retries < 6) {
         // Happens after a refresh while the old session is still registered. Try again shortly.
         this.retries += 1;
         this.peer.destroy();
-        setTimeout(() => this.start(), 2500);
+        this.retryTimer = setTimeout(() => !this.closed && this.start(), 2500);
         return;
       }
       if (err.type === "peer-unavailable") return;
@@ -188,7 +210,9 @@ class PeerHost extends Link {
     if (conn && conn.open) conn.send(msg);
   }
   close() {
+    this.closed = true;
     this.stopPing();
+    clearTimeout(this.retryTimer);
     this.peer?.destroy();
   }
 }
@@ -207,8 +231,10 @@ class PeerGuest extends Link {
       Peer = await loadPeerJs();
     } catch (error) {
       this.emitStatus("error", error.message);
+      this.retryTimer = setTimeout(() => this.start(), 5000);
       return;
     }
+    if (this.closed) return;
     this.peer = new Peer({ debug: 0 });
     this.peer.on("open", () => this.connect());
     this.peer.on("error", (err) => {
@@ -219,15 +245,30 @@ class PeerGuest extends Link {
       }
       this.emitStatus("error", friendlyPeerError(err));
     });
-    this.peer.on("disconnected", () => {
-      if (!this.closed && !this.peer.destroyed) setTimeout(() => this.peer.reconnect(), 1500);
-    });
+    this.peer.on("disconnected", () => rejoinServer(this));
   }
   connect() {
     if (this.closed) return;
+    clearTimeout(this.retryTimer);
+    if (!this.peer || this.peer.destroyed) {
+      this.start();
+      return;
+    }
     const conn = this.peer.connect(ID_PREFIX + this.roomId, { reliable: true });
+    if (!conn) {
+      this.retryLater();
+      return;
+    }
     this.conn = conn;
+    // Some networks never answer and never fail either: give up on this attempt and start another.
+    this.retryTimer = setTimeout(() => {
+      if (this.conn === conn && !conn.open) {
+        this.emitStatus("error", "Couldn't reach the host yet. Trying again…");
+        this.reconnect();
+      }
+    }, CONNECT_MS);
     conn.on("open", () => {
+      clearTimeout(this.retryTimer);
       this.emitStatus("open");
       this.startPing();
     });
@@ -238,12 +279,21 @@ class PeerGuest extends Link {
       this.retryLater();
     });
   }
+  reconnect() {
+    const old = this.conn;
+    this.conn = null;
+    old?.close();
+    this.retryLater();
+  }
   retryLater() {
     clearTimeout(this.retryTimer);
     this.retryTimer = setTimeout(() => this.connect(), 3000);
   }
+  // False means it wasn't sent, so the page can say so instead of losing a move.
   send(msg) {
-    if (this.conn && this.conn.open) this.conn.send(msg);
+    if (!this.conn || !this.conn.open) return false;
+    this.conn.send(msg);
+    return true;
   }
   close() {
     this.closed = true;
@@ -251,6 +301,19 @@ class PeerGuest extends Link {
     clearTimeout(this.retryTimer);
     this.peer?.destroy();
   }
+}
+
+// Lost the matchmaking server (not the other players): sign back in once the network allows it.
+function rejoinServer(link) {
+  if (link.closed) return;
+  setTimeout(() => {
+    if (link.closed || !link.peer || link.peer.destroyed || !link.peer.disconnected) return;
+    try {
+      link.peer.reconnect();
+    } catch (_e) {
+      /* the next "disconnected" event tries again */
+    }
+  }, 1500);
 }
 
 function friendlyPeerError(err) {

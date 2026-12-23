@@ -93,7 +93,7 @@ export async function renderShareCard(game, { legacy = null, siteUrl = "" } = {}
   const lineups = game.players.map((p) => lineupEntries(p));
   const teamIds = [...new Set(lineups.flat().map((e) => e.team))];
   const logos = Object.fromEntries(await Promise.all(teamIds.map(async (id) => [id, await loadLogo(id)])));
-  const faces = Object.fromEntries(await Promise.all(lineups.flat().map(async (e) => [e.id, await loadImage(faceUrl(e))])));
+  const faces = Object.fromEntries(await Promise.all(lineups.flat().map(async (e) => [e.id, await loadImage(faceUrl(e, { full: true }))])));
 
   // Background: night-game field with yard lines.
   const bg = ctx.createLinearGradient(0, 0, 0, H);

@@ -3,6 +3,7 @@
 // Each step shows a small, non-interactive picture built from the game's real pieces.
 import { getEntry, getTeam } from "./data.mjs";
 import { STARTING_BUDGET, TOTAL_SLOTS } from "./engine.mjs";
+import { esc, cardInner, tierOf, SLOT_ORDER } from "./bits.mjs";
 
 const SEEN_KEY = "nflad:tutorial:v1";
 
@@ -29,32 +30,26 @@ export function tutorialNeeded(n) {
   return null;
 }
 
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-// The pictures. `ui` supplies the page's own face and logo renderers so photos match the game.
+// The pictures. `ui` supplies the page's own logo renderer, and the cards are the game's real cards.
 function pics(ui) {
   const GB = getTeam("GB");
-  const love = getEntry("current:GB:QB:0");
-  const kraft = getEntry("current:GB:TE:0");
-  const row = (e, cls = "") =>
-    e ? `<div class="prow ${cls}"><span class="pos">${e.pos}</span><span class="who-cell">${ui.face(e)}<span class="min0"><span class="nm">${esc(e.name)}</span></span></span><span class="ovr good">${e.ovr}</span><span class="st"></span></div>` : "";
+  const cards = [getEntry("current:GB:QB:0"), getEntry("current:GB:RB:0"), getEntry("current:GB:DST:0")];
+  const lot = (right) => `<div class="lot-head"><span class="lot-logo">${ui.logo("GB")}</span><div class="lot-team"><span class="small">${esc(GB.city)}</span><h2>${esc(GB.name)}</h2></div>${right}</div>`;
   return {
-    spin: `<div class="auction-card pick-card"><div class="face lg unit">${ui.logo("GB")}</div><div><div class="small muted">Up for bid</div><strong class="nm-lg">The ${esc(GB.name)} pick</strong><div class="small muted">Winner chooses 1 player from this roster</div></div></div>`,
-    open: `<div class="tut-row"><div class="stepper"><span class="tut-key">−</span><output>$1</output><span class="tut-key">+</span></div></div>
-      <div class="tut-btn primary">Open bidding at $1</div><div class="tut-btn">Pass</div>`,
+    spin: lot(`<div class="price none"><span>No bids yet</span></div>`),
+    open: `<div class="bet"><span class="amount">$1</span></div><div class="tut-btn primary">Open at $1</div><div class="tut-btn">Pass</div>`,
     bid: (n) =>
-      `<div class="bidline"><span class="amt">$4</span><span class="muted">Jordan leads</span></div>
-       <div class="history"><span class="p0">Max $1</span><span class="p1">Jordan $4</span>${n > 2 ? `<span class="p2">Sam out</span>` : ""}</div>
-       <div class="tut-btn primary">Raise to $5</div><div class="tut-btn">Pass</div>`,
-    choose: `<div class="roster">${row(love, "sel")}${row(kraft)}</div>`,
-    budget: `<div class="pbox tut-pbox"><div class="top"><div class="nm">You</div><div class="money">$${STARTING_BUDGET}</div></div>
-      <div class="sub"><span>${TOTAL_SLOTS} of ${TOTAL_SLOTS} open</span><span>Max bid $${STARTING_BUDGET - (TOTAL_SLOTS - 1)}</span></div>
-      <div class="slots">${["QB", "RB", "WR", "WR", "WR", "TE", "OL", "K", "DST"].map((p) => `<div class="slot empty"><span class="pos">${p}</span><span class="who">—</span></div>`).join("")}</div></div>`,
+      `${lot(`<div class="price"><b>$4</b><span class="pname p1">Player 2 leads</span></div>`)}
+       <ul class="bids"><li class="p0">Player 1 <b>$1</b></li><li class="p1">Player 2 <b>$4</b></li>${n > 2 ? `<li class="p2 out">Player 3 out</li>` : ""}</ul>
+       <div class="tut-btn primary">Raise to $5</div>`,
+    choose: `<div class="grid-cards">${cards.map((e, i) => `<div class="pc ${tierOf(e.ovr)} ${i === 0 ? "sel" : ""}">${cardInner(e)}</div>`).join("")}</div>`,
+    budget: `<div class="bet"><span class="amount">$${STARTING_BUDGET}</span></div><div class="pips tut-pips">${SLOT_ORDER.map((p) => `<i><span>${p}</span></i>`).join("")}</div>`,
     season: (n) =>
-      `<ol class="tut-flow"><li><b>${n > 2 ? "Round robin" : "Head-to-head game"}</b><span>${n > 2 ? "Every drafted team plays every other once" : "Your two teams play each other"}</span></li>
-       <li><b>17-game season</b><span>Against the real NFL</span></li><li><b>Playoffs</b><span>7 teams per conference</span></li></ol>`,
+      `<ol class="tut-flow"><li><b>${n > 2 ? "Round robin" : "Head to head"}</b><span>${n > 2 ? "Every drafted team plays every other once" : "Your two teams play each other"}</span></li>
+       <li><b>17-game season</b><span>Against the real NFL</span></li><li><b>Playoffs</b><span>Top 7 in each conference</span></li></ol>`,
     table: (n) =>
-      `<div class="tut-table">${["Max", "Jordan", "Sam", "Riley"].slice(0, n).map((nm, i) => `<span class="seat p${i}">${i + 1}. ${nm}</span>`).join("<span class=\"arrow\" aria-hidden=\"true\">→</span>")}</div>`
+      `<div class="tut-table">${Array.from({ length: n }, (_, i) => `<span class="p${i}">Player ${i + 1}</span>`).join('<span class="arrow" aria-hidden="true">→</span>')}</div>`
   };
 }
 
@@ -93,7 +88,7 @@ export function tutorialSteps(n, which, ui) {
     { title: "Spin a team", body: "The wheel lands on one NFL team. Each team comes up once per draft, and teams with nobody left for you are skipped.", pic: P.spin },
     pass,
     raise,
-    { title: "Choose your player", body: "Win the pick, then take any player on that team who fits an open slot in your lineup.", pic: P.choose },
+    { title: "Choose your player", body: "Win the pick, then take any card on that team that fits an open slot. After each pick you see what the player was worth, so you know if you got a steal.", pic: P.choose },
     {
       title: `Fill ${TOTAL_SLOTS} slots with $${STARTING_BUDGET}`,
       body: "Every lineup needs a QB, RB, 3 WRs, TE, O-Line, K and Defense. You always keep $1 for each other empty slot, so your max bid drops as you spend.",
@@ -124,10 +119,10 @@ export function openTutorial(el, { n, which = "full", ui, finalLabel = "Got it" 
       const s = steps[i];
       const lastStep = i === steps.length - 1;
       el.innerHTML = `<div class="sheet tut" role="dialog" aria-modal="true" aria-labelledby="tut-title" aria-describedby="tut-body">
-        <div class="tut-top"><span class="small muted">Step ${i + 1} of ${steps.length}</span><button class="tut-skip" data-tut="skip">Skip tutorial</button></div>
+        <div class="tut-top"><span class="small muted">Step ${i + 1} of ${steps.length}</span><button class="tut-skip" data-tut="skip">Skip</button></div>
         <div class="tut-pic" aria-hidden="true" inert>${s.pic}</div>
-        <h3 id="tut-title">${esc(s.title)}</h3>
-        <p id="tut-body">${esc(s.body)}</p>
+        <h2 id="tut-title">${esc(s.title)}</h2>
+        <p id="tut-body" class="muted">${esc(s.body)}</p>
         <div class="tut-dots" aria-hidden="true">${steps.map((_, k) => `<span class="${k === i ? "on" : ""}"></span>`).join("")}</div>
         <div class="tut-nav">${i > 0 ? `<button class="btn" data-tut="back">Back</button>` : "<span></span>"}<button class="btn primary" data-tut="next">${lastStep ? esc(finalLabel) : "Next"}</button></div>
       </div>`;

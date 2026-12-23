@@ -131,12 +131,15 @@ function addLog(state, text) {
   if (state.log.length > 60) state.log.shift();
 }
 
-// Teams the wheel can land on right now: not shown earlier in this draft and useful to the spinner.
-// (32 teams cover 18 picks plus 4 re-spins, so the fallback to repeats is only a safety net.)
+// Teams the wheel can land on right now: useful to the spinner, and shown the fewest times so far.
+// So nothing repeats until every useful team has come up, and even then no team comes up a third
+// time while another has only been seen once.
 export function spinnableTeams(state) {
   const eligible = eligibleTeams(state, state.starter);
-  const fresh = eligible.filter((t) => !state.usedTeams.includes(t));
-  return fresh.length ? fresh : eligible;
+  const seen = {};
+  for (const t of state.usedTeams) seen[t] = (seen[t] || 0) + 1;
+  const least = Math.min(...eligible.map((t) => seen[t] || 0));
+  return eligible.filter((t) => (seen[t] || 0) === least);
 }
 
 // Seats go around the table in player order. The next seat after `from` that passes the test, or null.

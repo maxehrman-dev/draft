@@ -5,7 +5,7 @@ import { getTeam } from "./data.mjs";
 
 const INDEX_URL = new URL("faces-index.json", import.meta.url).href;
 const UNIT_POSITIONS = new Set(["OL", "DST"]);
-const SAFE_URL = /^https:\/\/a\.espncdn\.com\/i\/headshots\/nfl\/players\/full\/\d+\.png$/;
+const SAFE_URL = /^https:\/\/a\.espncdn\.com(\/i\/headshots\/nfl\/players\/full\/\d+\.png)$/;
 
 let faces = {};
 let loading = null;
@@ -32,11 +32,14 @@ export function initials(name) {
   return ((parts[0]?.[0] || "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
 }
 
-// Synchronous: the verified headshot URL for this entry, or null.
-export function faceUrl(entry) {
+// Synchronous: the verified headshot URL for this entry, or null. On screen we use a 260px version
+// (about 45KB); pass { full: true } for the 600px original (about 230KB, for the share graphic).
+export function faceUrl(entry, { full = false } = {}) {
   if (!entry || UNIT_POSITIONS.has(entry.pos)) return null;
-  const url = faces[entry.id]?.url;
-  return url && SAFE_URL.test(url) && !broken.has(url) ? url : null;
+  const match = SAFE_URL.exec(faces[entry.id]?.url || "");
+  if (!match) return null;
+  const url = full ? match[0] : `https://a.espncdn.com/combiner/i?img=${match[1]}&w=260&h=190`;
+  return broken.has(url) ? null : url;
 }
 
 export function markBroken(url) {

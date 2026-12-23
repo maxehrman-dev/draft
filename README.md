@@ -7,7 +7,7 @@ then a 17-game season against the real league, then the playoffs. The deepest pl
 - **2 to 4 players.** Play online (the host plus up to 3 friends on one link), on one device, or against 1 to 3
   computer players (Rookie, Pro or Hall of Fame).
 - **Current or All-Time rosters.** You pick the era every game; the game never picks for you. Current rosters were
-  checked against ESPN rosters and depth charts on Dec 1, 2026.
+  checked against ESPN rosters and depth charts on Dec 23, 2026.
 - **Legacy rating** like chess Elo, kept in your browser. Finishing above someone moves it.
 - **Share graphic** of the final lineups and results.
 - A **tutorial** runs before your first draft. Reopen it any time from "Show me how to play".
@@ -27,7 +27,9 @@ No build step and no dependencies. Deploy the folder as a static site; `vercel.j
 |---|---|
 | `index.html`, `styles.css`, `app.mjs` | The page, styles, UI and game flow |
 | `engine.mjs` | Rules for 2 to 4 seats, seeded randomness, game, season and playoff simulation, ratings. Pure, so it runs in Node |
-| `cpu.mjs` | Computer players |
+| `bits.mjs`, `wheel.mjs`, `fx.mjs` | Shared markup and player cards; the wheel; sound, vibration and confetti |
+| `results.mjs`, `trophies.mjs` | The results show; trophies and draft awards |
+| `cpu.mjs` | Computer players, fair prices, and the automatic move for absent players |
 | `tutorial.mjs` | First-run tutorial |
 | `net.mjs` | Online play over PeerJS (WebRTC). `?transport=bc` uses BroadcastChannel so tabs on one machine can play (tests) |
 | `share.mjs` | The 1080×1350 results graphic |

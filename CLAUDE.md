@@ -10,8 +10,17 @@ A static, dependency-free browser game (vanilla ES modules, no framework, no bui
 - Run the `anti-vibe-check` skill on every visible change: screenshot at 390px and 1280px with Playwright, check the
   tells, UI rules and behavior lists, then fix and re-render. No emoji as icons, no em dash chains, no eyebrow text,
   no filler copy, no dead buttons, one filled primary button per screen, nothing readable under 12px, tap targets 44px.
-- Colors come from the tokens at the top of `styles.css` (`--p0` to `--p3` are the player colors).
+- Colors come from the tokens at the top of `styles.css` (`--p0` to `--p3` are the player colors, `--felt` marks the wheel, the lot and winners).
 - Rosters: run `tools/check-rosters.mjs` before changing `data.mjs`; rebuild photos with `tools/build-faces.mjs`.
+
+## Where things live
+
+- `app.mjs`: state, online host/guest logic, screens, popups, events. Every move goes through `dispatch` then `commit`.
+- `bits.mjs`: shared markup (logos, faces, player cards) and `put`, which only touches the page when content changed.
+- `wheel.mjs`, `fx.mjs`: the wheel; sounds, vibration, confetti and number rolls. All respect reduced motion.
+- `results.mjs`, `trophies.mjs`: the results show; trophies and draft awards. `cpu.mjs` also holds `pickVerdict` and `safeMove`.
+- A draft must never stall: the shot clock, `AWAY_MS` and `safeMove` move it on when a player is slow or gone.
+- Popup and move buttons ignore taps for a moment after each move (`ui.lockUntil`), so a double tap can't act for the next player.
 
 ## Check before shipping
 

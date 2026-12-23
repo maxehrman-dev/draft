@@ -103,3 +103,26 @@ export function cpuDecide(g, cpu, levelKey, rand = Math.random) {
   }
   return null;
 }
+
+// About what a careful bidder would pay for this player, in dollars. Used to call steals and overpays.
+export function fairPrice(entry) {
+  const mode = entry.id.split(":")[0];
+  return Math.max(1, Math.round(talentValue({ mode }, entry, LEVELS.pro)));
+}
+// How a pick compares with that price. `diff` is dollars saved (negative: overpaid).
+export function pickVerdict(entry, price) {
+  const fair = fairPrice(entry);
+  const diff = fair - price;
+  const label = diff >= 5 ? "Highway robbery" : diff >= 3 ? "Steal" : diff === 2 ? "Good value" : diff <= -4 ? "Way overpaid" : diff <= -2 ? "Overpaid" : "Fair price";
+  return { fair, diff, label, tone: diff >= 2 ? "good" : diff <= -2 ? "bad" : "even" };
+}
+
+// A move that is always legal for whoever is up. Used when a player runs out of time, and as the
+// computer's fallback, so a draft can never stop on one seat.
+export function safeMove(g, who) {
+  if (g.step === "spin") return { type: "spin" };
+  if (g.step === "open") return { type: "decline" };
+  if (g.step === "bid") return { type: "pass" };
+  if (g.step === "choose") return cpuDecide(g, who, "pro", () => 0.5).action;
+  return null;
+}

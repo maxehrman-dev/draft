@@ -4,7 +4,7 @@ import { TEAMS, CURRENT, ALLTIME, POSITION_ORDER, teamEntries } from "../data.mj
 import {
   createGame, applyAction, maxBid, totalOpen, canTake, eligibleTeams, SLOTS, STARTING_BUDGET,
   eloUpdate, legacyTier, simGame, leagueTeam, openerOf, declineOutcome, replayGame,
-  auctionRivals, nextOpener, eloUpdateMulti, MAX_PLAYERS
+  auctionRivals, nextOpener, eloUpdateMulti, MAX_PLAYERS, spinnableTeams
 } from "../engine.mjs";
 
 function playRandomDraft(mode, seed, n = 2) {
@@ -438,4 +438,60 @@ test("computer players finish drafts at every table size and every level", async
       assert.equal(g.phase, "results", `${n} CPU players, seed ${seed} never finished`);
     }
   }
+});
+
+test("the wheel shows every team it can before any team comes up again", () => {
+  const g = createGame({ mode: "current", players: [{ name: "A" }, { name: "B" }], seed: 77 });
+  const count = {};
+  for (let k = 0; k < 90; k += 1) {
+    const pool = spinnableTeams(g);
+    applyAction(g, { type: "spin" }, g.starter);
+    assert.ok(pool.includes(g.team), "the wheel lands on a team it showed as live");
+    count[g.team] = (count[g.team] || 0) + 1;
+    applyAction(g, { type: "decline" }, openerOf(g));
+    if (g.step === "open") applyAction(g, { type: "decline" }, openerOf(g));
+  }
+  const shown = Object.values(count);
+  assert.equal(shown.length, 32);
+  assert.ok(Math.max(...shown) - Math.min(...shown) <= 1, "nobody shows up twice more than anyone else");
+});
+
+test("the automatic move for an absent player is always legal, from any point", async () => {
+  const { safeMove } = await import("../cpu.mjs");
+  for (let seed = 1; seed <= 30; seed += 1) {
+    const n = 2 + (seed % 3);
+    const g = createGame({ mode: seed % 2 ? "current" : "alltime", players: Array.from({ length: n }, (_, i) => ({ name: `P${i}` })), seed });
+    let r = seed;
+    const coin = () => ((r = (r * 1103515245 + 12345) >>> 0) / 4294967296);
+    for (let k = 0; k < 3000 && g.phase === "draft"; k += 1) {
+      const who = g.step === "bid" ? g.auction.turn : g.step === "choose" ? g.pick.player : g.step === "open" ? openerOf(g) : g.starter;
+      const a = safeMove(g, who);
+      const res = applyAction(g, g.step === "open" && coin() < 0.6 ? { type: "open", bid: 1 } : a, who);
+      assert.equal(res.ok, true, `seed ${seed} at ${g.step}: ${res.error}`);
+    }
+    assert.equal(g.phase, "results", `seed ${seed} never finished`);
+  }
+});
+
+test("pick verdicts follow the gap between price and worth", async () => {
+  const { fairPrice, pickVerdict } = await import("../cpu.mjs");
+  const e = teamEntries("current", "KC")[0];
+  const fair = fairPrice(e);
+  assert.ok(fair >= 1);
+  assert.equal(pickVerdict(e, fair).tone, "even");
+  assert.equal(pickVerdict(e, fair + 2).tone, "bad");
+  assert.equal(pickVerdict({ ...e, ovr: 96 }, 1).tone, "good");
+});
+
+test("trophies are given once and the awards come from the draft's own prices", async () => {
+  const { earnTrophies, draftAwards, TROPHIES } = await import("../trophies.mjs");
+  const g = playRandomDraft("current", 11, 3);
+  const me = g.results.winner;
+  const profile = { trophies: {}, cpu: { w: 0, l: 0, streak: 0, best: 0 } };
+  const got = earnTrophies(profile, g, me).map((t) => t.id);
+  assert.ok(got.includes("first"));
+  assert.deepEqual(earnTrophies(profile, g, me), []);
+  assert.equal(new Set(TROPHIES.map((t) => t.id)).size, TROPHIES.length);
+  const drafted = g.players.flatMap((p) => Object.values(p.lineup).flat());
+  for (const a of draftAwards(g)) assert.ok(drafted.some((s) => s.id === a.e.id && s.price === a.e.price));
 });
