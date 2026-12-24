@@ -242,6 +242,7 @@ function award(state, idx, entry, price, note) {
     state.phase = "results";
     state.step = null;
     state.team = null;
+    if (state.order) reseedForGames(state);
     state.results = simulateAll(state);
     return;
   }
@@ -354,6 +355,18 @@ export function applyAction(state, action, actor) {
   return { ok: true };
 }
 
+// Drafts on a shared wheel start from the same seed, so the games need their own luck: it comes from
+// the seed and the teams together. Otherwise everyone on today's wheel would see the same scores.
+function reseedForGames(state) {
+  let h = state.seed ^ 0x811c9dc5;
+  for (const p of state.players) {
+    for (const e of lineupEntries(p)) for (const c of `${e.id}$${e.price}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193);
+    h = Math.imul(h ^ 0x7c, 0x01000193);
+  }
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b);
+  state.rng = (h ^ (h >>> 15)) >>> 0;
+}
+
 // Two finished teams that were drafted separately play it out: showdown, season and playoffs.
 // `teams` is [{ name, picks: [{ id, price }] }]. The same teams and seed always give the same result.
 export function faceOff({ mode, seed, teams }) {
@@ -370,6 +383,7 @@ export function faceOff({ mode, seed, teams }) {
   });
   state.phase = "results";
   state.step = null;
+  reseedForGames(state);
   state.results = simulateAll(state);
   return state;
 }

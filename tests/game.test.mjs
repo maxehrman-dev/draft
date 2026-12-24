@@ -572,3 +572,23 @@ test("daily drafts: one result per day and era, and the streak counts days", asy
   assert.notEqual(dailySeed("2027-01-05", "current"), dailySeed("2027-01-05", "alltime"));
   assert.equal(dayKey(new Date(2027, 0, 5, 23, 59)), "2027-01-05");
 });
+
+test("on a shared wheel, the games depend on the teams and not only on the seed", async () => {
+  const { faceOff, lineupAverage } = await import("../engine.mjs");
+  const { picksOf } = await import("../dare.mjs");
+  const scores = new Set();
+  let firstSeat = 0;
+  let better = 0;
+  const N = 300;
+  for (let k = 0; k < N; k += 1) {
+    const g = playRandomDraft("current", 1000 + k);
+    const f = faceOff({ mode: "current", seed: 7, teams: g.players.map((p, i) => ({ name: `P${i}`, picks: picksOf(p) })) });
+    scores.add(f.results.showdown.score.join("-"));
+    if (f.results.winner === 0) firstSeat += 1;
+    const [a, b] = f.players.map(lineupAverage);
+    if (a !== b && (f.results.winner === 0) === a > b) better += 1;
+  }
+  assert.ok(scores.size > 60, `only ${scores.size} different scores`);
+  assert.ok(firstSeat > N * 0.4 && firstSeat < N * 0.6, `first seat won ${firstSeat} of ${N}`);
+  assert.ok(better > N * 0.55, `the better team won ${better} of ${N}`);
+});
