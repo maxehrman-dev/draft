@@ -75,7 +75,19 @@ export function cleanElo(value) {
   return Number.isFinite(n) ? Math.max(100, Math.min(3000, n)) : 1000;
 }
 
-export function createGame({ mode, players, seed = newSeed(), ranked = false }) {
+// The wheel's order for a seed. Games made with `wheel: true` follow it, so two drafts from the same
+// seed see the same teams in the same order whatever anyone bids.
+export function wheelOrder(seed) {
+  const h = { rng: (seed ^ 0x5bd1e995) >>> 0 };
+  const order = TEAMS.map((t) => t.id);
+  for (let i = order.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rand(h) * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
+
+export function createGame({ mode, players, seed = newSeed(), ranked = false, wheel = false }) {
   if (!MODES[mode]) throw new Error("Pick Current or All-Time rosters first.");
   if (!Array.isArray(players) || players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) {
     throw new Error(`A game needs ${MIN_PLAYERS} to ${MAX_PLAYERS} players.`);
@@ -85,6 +97,7 @@ export function createGame({ mode, players, seed = newSeed(), ranked = false }) 
     mode,
     seed,
     ranked: Boolean(ranked),
+    wheel: Boolean(wheel),
     players: players.map((p, i) => ({ name: cleanName(p?.name, `Player ${i + 1}`), elo: cleanElo(p?.elo) }))
   };
   const state = {
@@ -95,6 +108,7 @@ export function createGame({ mode, players, seed = newSeed(), ranked = false }) 
     init,
     history: [],
     rng: seed,
+    order: init.wheel ? wheelOrder(seed) : null,
     phase: "draft",
     step: "spin",
     players: init.players.map((p) => ({
@@ -191,7 +205,8 @@ export function auctionRivals(state) {
 }
 
 function doSpin(state) {
-  const team = pick(state, spinnableTeams(state));
+  const pool = spinnableTeams(state);
+  const team = state.order ? state.order.find((t) => pool.includes(t)) : pick(state, pool);
   state.usedTeams.push(team);
   state.team = team;
   state.spin = { id: state.spin.id + 1, team, by: state.starter };
@@ -339,6 +354,26 @@ export function applyAction(state, action, actor) {
   return { ok: true };
 }
 
+// Two finished teams that were drafted separately play it out: showdown, season and playoffs.
+// `teams` is [{ name, picks: [{ id, price }] }]. The same teams and seed always give the same result.
+export function faceOff({ mode, seed, teams }) {
+  const state = createGame({ mode, seed, players: teams });
+  teams.forEach((t, i) => {
+    const p = state.players[i];
+    for (const { id, price } of t.picks) {
+      const e = getEntry(id);
+      p.lineup[e.pos].push({ id, price });
+      p.budget -= price;
+      state.taken[id] = i + 1;
+      state.takenNames.push(e.name);
+    }
+  });
+  state.phase = "results";
+  state.step = null;
+  state.results = simulateAll(state);
+  return state;
+}
+
 // Rebuild a game from its setup and the list of moves. The online guest uses this instead of
 // trusting the host's state, so every move is re-checked against the rules on both devices.
 export function replayGame(init, history) {
@@ -347,7 +382,7 @@ export function replayGame(init, history) {
   }
   let state;
   try {
-    state = createGame({ mode: init.mode, seed: init.seed, ranked: init.ranked, players: init.players });
+    state = createGame({ mode: init.mode, seed: init.seed, ranked: init.ranked, wheel: init.wheel, players: init.players });
   } catch (error) {
     return { ok: false, error: error.message };
   }

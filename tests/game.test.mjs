@@ -495,3 +495,80 @@ test("trophies are given once and the awards come from the draft's own prices", 
   const drafted = g.players.flatMap((p) => Object.values(p.lineup).flat());
   for (const a of draftAwards(g)) assert.ok(drafted.some((s) => s.id === a.e.id && s.price === a.e.price));
 });
+
+test("a shared wheel gives everyone the same teams in the same order", async () => {
+  const run = (declineOdd) => {
+    const g = createGame({ mode: "current", players: [{ name: "A" }, { name: "B" }], seed: 4242, wheel: true });
+    const seen = [];
+    for (let k = 0; k < 32; k += 1) {
+      applyAction(g, { type: "spin" }, g.starter);
+      seen.push(g.team);
+      if (declineOdd || k > 5) {
+        applyAction(g, { type: "decline" }, openerOf(g));
+        if (g.step === "open") applyAction(g, { type: "decline" }, openerOf(g));
+      } else {
+        const who = openerOf(g);
+        applyAction(g, { type: "open", bid: 1 }, who);
+        if (g.step === "bid") applyAction(g, { type: "pass" }, g.auction.turn);
+        applyAction(g, { type: "choose", entryId: teamEntries("current", g.team).find((e) => canTake(g, who, e)).id }, who);
+      }
+    }
+    return { seen, g };
+  };
+  const a = run(true);
+  const b = run(false);
+  assert.deepEqual(a.seen, b.seen);
+  assert.equal(new Set(a.seen).size, 32);
+  const copy = replayGame(b.g.init, b.g.history);
+  assert.equal(copy.ok, true);
+  assert.deepEqual(copy.state.usedTeams, b.g.usedTeams);
+});
+
+test("a team survives the trip through a link, and edited links are refused", async () => {
+  const { encodeTeam, decodeTeam, picksOf } = await import("../dare.mjs");
+  for (let seed = 1; seed <= 30; seed += 1) {
+    const mode = seed % 2 ? "current" : "alltime";
+    const g = playRandomDraft(mode, seed * 99991);
+    for (const p of g.players) {
+      const code = encodeTeam(mode, g.seed, p.lineup);
+      const t = decodeTeam(code);
+      assert.equal(t.error, undefined, code);
+      assert.equal(t.mode, mode);
+      assert.equal(t.seed, g.seed);
+      assert.deepEqual(t.picks, picksOf(p));
+      assert.ok(code.length <= 38);
+      assert.ok(decodeTeam(`${code.slice(0, 1)}zz${code.slice(3)}`).error);
+      assert.equal(decodeTeam(`${code.slice(0, 3)}z${code.slice(4)}`).error, "bad", "a $35 player is over budget");
+    }
+  }
+  for (const junk of ["", null, "c", "<script>", "c".repeat(400), "__proto__"]) assert.equal(decodeTeam(junk).error, "bad");
+});
+
+test("a face-off is the same for everyone who opens it", async () => {
+  const { faceOff } = await import("../engine.mjs");
+  const { picksOf } = await import("../dare.mjs");
+  const [a, b] = [playRandomDraft("current", 5), playRandomDraft("current", 6)];
+  const make = () => faceOff({ mode: "current", seed: 9, teams: [{ name: "A", picks: picksOf(a.players[0]) }, { name: "B", picks: picksOf(b.players[1]) }] });
+  assert.deepEqual(make().results, make().results);
+  assert.equal(make().phase, "results");
+  assert.equal(make().results.showdown.score.length, 2);
+});
+
+test("daily drafts: one result per day and era, and the streak counts days", async () => {
+  const { recordDaily, liveStreak, dailySeed, dayKey } = await import("../dare.mjs");
+  const d = { done: {}, last: null, streak: 0, best: 0 };
+  assert.equal(recordDaily(d, "2026-12-30", "current", { rec: "9-8" }), true);
+  assert.equal(recordDaily(d, "2026-12-30", "current", { rec: "17-0" }), false);
+  assert.equal(d.done["2026-12-30:current"].rec, "9-8");
+  recordDaily(d, "2026-12-30", "alltime", {});
+  assert.equal(d.streak, 1);
+  recordDaily(d, "2026-12-31", "current", {});
+  recordDaily(d, "2027-01-01", "current", {});
+  assert.equal(d.streak, 3);
+  assert.equal(liveStreak(d, "2027-01-02"), 3);
+  assert.equal(liveStreak(d, "2027-01-03"), 0);
+  recordDaily(d, "2027-01-05", "current", {});
+  assert.deepEqual([d.streak, d.best], [1, 3]);
+  assert.notEqual(dailySeed("2027-01-05", "current"), dailySeed("2027-01-05", "alltime"));
+  assert.equal(dayKey(new Date(2027, 0, 5, 23, 59)), "2027-01-05");
+});

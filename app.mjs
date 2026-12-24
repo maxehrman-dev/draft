@@ -1,7 +1,7 @@
 // NFL Auction Draft: screens and game flow. Rules and numbers come from engine.mjs.
 import { MODES, getTeam, teamEntries, getEntry } from "./data.mjs";
 import {
-  createGame, applyAction, replayGame, teamUseful, openerOf, declineOutcome, nextOpener, auctionRivals, eloUpdateMulti, lineupAverage,
+  createGame, applyAction, replayGame, faceOff, teamUseful, openerOf, declineOutcome, nextOpener, auctionRivals, eloUpdateMulti, lineupAverage,
   MIN_PLAYERS, MAX_PLAYERS, spinnableTeams, cleanName, cleanElo, maxBid, totalOpen, openSlots, canTake, isTaken, lineupEntries,
   legacyTier, LEGACY_START, STARTING_BUDGET, TOTAL_SLOTS
 } from "./engine.mjs";
@@ -14,6 +14,7 @@ import { esc, put, ICON, logoImg, miniLogo, faceHtml, cardInner, bigCard, fillFa
 import { Wheel } from "./wheel.mjs";
 import { mountResults } from "./results.mjs";
 import { TROPHIES, earnTrophies } from "./trophies.mjs";
+import { encodeTeam, decodeTeam, picksOf, cpuRand, dayKey, dayLabel, dailySeed, dailyText, liveStreak, recordDaily, seasonLine } from "./dare.mjs";
 import { sfx, buzz, soundOn, setSound, rollNumber, reducedMotion, confetti } from "./fx.mjs";
 
 const root = document.getElementById("app");
@@ -22,6 +23,7 @@ const BASE = new URL(".", import.meta.url).pathname;
 const PROFILE_KEY = "nflad:profile:v1";
 const HOST_KEY = "nflad:host:v1";
 const LOCAL_KEY = "nflad:local:v1";
+const DAILY_KEY = "nflad:daily:v1";
 const CLIENT_KEY = "nflad:client:v1";
 const TEST_TRANSPORT = new URLSearchParams(location.search).get("transport") === "bc";
 const DAY = 24 * 60 * 60 * 1000;
@@ -93,6 +95,7 @@ function count(v) {
 }
 function loadProfile() {
   const p = store.get(PROFILE_KEY) || {};
+  const daily = p.daily && typeof p.daily === "object" ? p.daily : {};
   const cpu = p.cpu && typeof p.cpu === "object" ? p.cpu : {};
   return {
     name: typeof p.name === "string" ? p.name.slice(0, 20) : "",
@@ -106,6 +109,7 @@ function loadProfile() {
     history: Array.isArray(p.history) ? p.history.slice(0, 50) : [],
     cpu: { w: count(cpu.w), l: count(cpu.l), streak: count(cpu.streak), best: count(cpu.best) },
     trophies: p.trophies && typeof p.trophies === "object" && !Array.isArray(p.trophies) ? { ...p.trophies } : {},
+    daily: { done: daily.done && typeof daily.done === "object" ? { ...daily.done } : {}, last: /^\d{4}-\d\d-\d\d$/.test(daily.last) ? daily.last : null, streak: count(daily.streak), best: count(daily.best) },
     counted: Array.isArray(p.counted) ? p.counted.slice(0, 20) : [],
     play: ["online", "cpu", "local"].includes(p.play) ? p.play : "online",
     level: LEVELS[p.level] ? p.level : "pro"
@@ -181,6 +185,7 @@ const humans = (g) => g.players.map((_, i) => i).filter((i) => !(g.cpus && g.cpu
 function mySeat(g = app.game) {
   if (!g) return null;
   if (!local()) return app.me;
+  if (g.seat != null) return g.seat;
   const h = humans(g);
   return h.length === 1 ? h[0] : null;
 }
@@ -260,7 +265,7 @@ function cpuAct(g, who) {
   closePopup();
   let move = null;
   try {
-    move = cpuDecide(g, who, g.cpus[who]);
+    move = cpuDecide(g, who, g.cpus[who], g.init.wheel ? cpuRand(g) : Math.random);
   } catch (_e) {
     /* fall through to a safe move */
   }
@@ -277,6 +282,7 @@ function cpuAct(g, who) {
 
 // ---------- online: status ----------
 function statusChip() {
+  if (local() && app.game?.dare && app.game.phase === "draft") return `<span class="chip">Beat ${app.game.dare.avg.toFixed(1)}</span>`;
   if (!app.role || local()) return "";
   const s = app.linkStatus;
   let cls = "warn";
@@ -626,26 +632,30 @@ function livePeek(g, player) {
 
 // ---------- flows ----------
 const homeUrl = (hash = "") => `${BASE}${TEST_TRANSPORT ? "?transport=bc" : ""}${hash}`;
+// Today's draft is kept apart from the ordinary one, so starting either never wipes the other.
+const saveKey = (g) => (g.daily ? `${DAILY_KEY}:${g.mode}` : LOCAL_KEY);
 function persistLocal() {
   const g = app.game;
-  if (!local() || !g) return;
-  if (g.phase !== "draft") return store.del(LOCAL_KEY);
-  store.set(LOCAL_KEY, { init: g.init, history: g.history, cpus: g.cpus || {}, takeover: Boolean(g.takeover), ts: Date.now() });
+  if (!local() || !g || g.faceoff) return;
+  if (g.phase !== "draft") return store.del(saveKey(g));
+  store.set(saveKey(g), { daily: g.daily || null, dare: g.dare ? { code: g.dare.code, from: g.dare.from } : null, init: g.init, history: g.history, cpus: g.cpus || {}, takeover: Boolean(g.takeover), ts: Date.now() });
 }
 // An unfinished draft on this device, or null.
-function savedLocal() {
-  const s = store.get(LOCAL_KEY);
+function savedLocal(key = LOCAL_KEY) {
+  const s = store.get(key);
   if (!s || !s.init || Date.now() - s.ts > 14 * DAY) return null;
   const r = replayGame(s.init, s.history);
-  if (!r.ok || r.state.phase !== "draft" || !r.state.rev) return null;
+  if (!r.ok || r.state.phase !== "draft" || (!r.state.rev && !s.dare && !s.daily)) return null;
   const n = r.state.players.length;
   const cpus = Object.fromEntries(Object.entries(s.cpus || {}).filter(([i, l]) => Number(i) >= 0 && Number(i) < n && LEVELS[l]));
-  return Object.assign(r.state, { cpus, takeover: Boolean(s.takeover) });
+  const dare = s.dare ? loadDare(s.dare.code, s.dare.from) : null;
+  if (s.dare && dare.error) return null;
+  return Object.assign(r.state, { cpus, takeover: Boolean(s.takeover), ...(dare ? { dare } : {}), ...(s.daily ? { daily: s.daily } : {}) });
 }
-function resumeLocal() {
-  const g = savedLocal();
+function resumeLocal(key = LOCAL_KEY) {
+  const g = savedLocal(key);
   if (!g) {
-    store.del(LOCAL_KEY);
+    store.del(key);
     return false;
   }
   app.role = "local";
@@ -653,7 +663,7 @@ function resumeLocal() {
   app.mode = g.mode;
   app.ui = freshUi();
   openAt(g);
-  history.replaceState(null, "", homeUrl("#local"));
+  history.replaceState(null, "", homeUrl(g.daily ? `#daily-${g.mode}` : "#local"));
   return true;
 }
 // Put a game on screen mid-way: don't replay the last spin or its sounds.
@@ -678,11 +688,71 @@ function startLocal() {
     app.role = "local";
     app.me = 0;
     app.room = null;
-    const game = createGame({ mode, players: names.map((name) => ({ name })), ranked: false });
+    const game = createGame({ mode, players: names.map((name) => ({ name })), ranked: false, wheel: true });
     game.cpus = Object.fromEntries(seats.map((s, i) => [i + 1, s.cpu ? s.level : null]).filter(([, v]) => v));
     history.replaceState(null, "", homeUrl("#local"));
     newGame(game);
   });
+}
+
+// ---------- today's draft and dares ----------
+// Ask for a name only when there isn't one yet.
+function needName(then) {
+  if (app.profile.name.trim()) return then();
+  app.afterName = then;
+  openSheet(`<h2>What should we call you?</h2><label class="field"><span class="label">Your name</span><input class="text" id="name-ask" maxlength="20" autocomplete="nickname" placeholder="Name" /></label>
+    <button class="btn primary block" data-act="name-done" disabled>Continue</button><button class="btn ghost block" data-act="close-modal">Cancel</button>`);
+  document.getElementById("name-ask").focus();
+}
+// One person against a computer on a known wheel.
+function startSolo({ mode, seed, hash, extra }) {
+  needName(() =>
+    withTutorial(2, "Start the draft", () => {
+      app.role = "local";
+      app.me = 0;
+      app.room = null;
+      app.invite = null;
+      app.mode = mode;
+      const game = createGame({ mode, seed, wheel: true, players: [{ name: app.profile.name }, { name: CPU_NAMES.pro[0] }] });
+      Object.assign(game, { cpus: { 1: "pro" } }, extra);
+      history.replaceState(null, "", homeUrl(hash));
+      newGame(game);
+    })
+  );
+}
+function startDaily(mode) {
+  const day = dayKey();
+  const key = `${DAILY_KEY}:${mode}`;
+  if (store.get(key)?.daily === day && resumeLocal(key)) return render();
+  startSolo({ mode, seed: dailySeed(day, mode), hash: `#daily-${mode}`, extra: { daily: day } });
+}
+function loadDare(code, from) {
+  const t = decodeTeam(code);
+  return t.error ? t : { ...t, code, from: cleanName(from, "A friend") };
+}
+const startDare = (dare) => startSolo({ mode: dare.mode, seed: dare.seed, hash: "#local", extra: { dare } });
+// Your draft is done: your team against the one in the link. You always sit in the first seat, so
+// the link you send back rebuilds exactly the same games.
+const isToday = (dare) => dare.seed === dailySeed(dayKey(), dare.mode) && !app.profile.daily.done[`${dayKey()}:${dare.mode}`];
+const dailyResult = (g) => ({ ...seasonLine(g.results.seasons[0]), avg: avgOf(g.players[0]), code: teamCode(g, 0) });
+function settleDare(g) {
+  // A dare on today's wheel is also your draft for today.
+  if (isToday(g.dare)) recordDaily(app.profile.daily, dayKey(), g.mode, dailyResult(g));
+  const mine = { name: g.players[0].name, picks: picksOf(g.players[0]) };
+  const f = faceOff({ mode: g.mode, seed: g.seed, teams: [mine, { name: g.dare.from, picks: g.dare.picks }] });
+  return Object.assign(f, { seat: 0, faceoff: "answer", dare: g.dare });
+}
+function watchReply(inv) {
+  const { dare, reply } = inv;
+  const f = faceOff({ mode: dare.mode, seed: dare.seed, teams: [{ name: reply.from, picks: reply.picks }, { name: dare.from, picks: dare.picks }] });
+  // The person who sent the dare sees "You". Anyone else sees names.
+  Object.assign(f, { faceoff: "reply", dare: reply }, dare.from === cleanName(app.profile.name, "") ? { seat: 1 } : {});
+  app.role = "local";
+  app.me = 0;
+  app.invite = null;
+  app.mode = dare.mode;
+  history.replaceState(null, "", homeUrl());
+  newGame(f);
 }
 
 function startHosting() {
@@ -732,7 +802,7 @@ function hostStartDraft(mode = app.room.mode) {
     app.room.misses = 0;
     app.room.guests = guests;
     app.room.mode = mode;
-    newGame(createGame({ mode, players: [cardOf(app.profile), ...guests.map(cardOf)], ranked: true }));
+    newGame(createGame({ mode, players: [cardOf(app.profile), ...guests.map(cardOf)], ranked: true, wheel: true }));
     broadcastLobby();
   });
 }
@@ -788,6 +858,10 @@ function setGame(game) {
   renderGame();
 }
 function gameChanged() {
+  if (local() && app.game.dare && app.game.phase === "results" && !app.game.faceoff) {
+    store.del(LOCAL_KEY);
+    app.game = settleDare(app.game);
+  }
   if (app.role === "host") {
     startClock();
     broadcastState();
@@ -873,6 +947,7 @@ function topbar(extra = "") {
   </header>`;
 }
 function render() {
+  document.title = app.screen === "dare" ? "Beat this team | NFL Auction Draft" : "NFL Auction Draft";
   if (app.screen !== "home") {
     homeWheel?.destroy();
     homeWheel = null;
@@ -880,6 +955,7 @@ function render() {
   if (app.screen === "game" && app.game) return renderGame();
   if (app.screen === "lobby") return renderLobby();
   if (app.screen === "join") return renderJoin();
+  if (app.screen === "dare") return renderDare();
   renderHome();
 }
 const seg = (act, options, current, label, cls = "") =>
@@ -888,6 +964,20 @@ const rims = `<span class="rim" aria-hidden="true">${Array.from({ length: 40 }, 
 const wheelHtml = (id, inner = "") => `<div class="wheel" id="${id}"><canvas class="disc" aria-hidden="true"></canvas>${rims}<span class="flap" aria-hidden="true"></span>${inner}</div>`;
 
 // ---------- home ----------
+function dailyCard() {
+  const day = dayKey();
+  const d = app.profile.daily;
+  const streak = liveStreak(d, day);
+  const tile = ([mode, m]) => {
+    const r = d.done[`${day}:${mode}`];
+    if (r) return `<div class="daily-done"><strong>${m.label}</strong><span class="d-rec">${esc(r.rec)}</span><span class="small muted">${esc(r.finish)}</span><button class="btn block" data-act="share-daily" data-v="${mode}">Share</button></div>`;
+    const going = store.get(`${DAILY_KEY}:${mode}`)?.daily === day;
+    return `<button class="daily-go" data-act="daily" data-v="${mode}"><strong>${m.label}</strong><span>${going ? "Finish your draft" : "Play now"}</span></button>`;
+  };
+  return `<section class="card daily"><div class="daily-head"><h2>Today's draft</h2><span class="muted">${dayLabel(day)}</span></div>
+    <p class="muted">Everyone gets the same wheel today. One try with each roster.${streak > 1 ? ` <b class="streak">${streak} days in a row.</b>` : ""}</p>
+    <div class="daily-tiles">${Object.entries(MODES).map(tile).join("")}</div></section>`;
+}
 function seatRow(s, i) {
   return `<div class="seat-row"><div class="seat-head"><span class="label">Player ${i + 2}</span>
       <div class="seg seg-sm" role="group" aria-label="Player ${i + 2} is">${[["person", "Person"], ["cpu", "Computer"]].map(([v, t]) => `<button data-act="seat-kind" data-i="${i}" data-v="${v}" aria-pressed="${s.cpu === (v === "cpu")}">${t}</button>`).join("")}</div></div>
@@ -924,7 +1014,9 @@ function renderHome() {
   put(
     document.getElementById("home-main"),
     `${saved ? `<section class="card resume"><div><h3>Draft in progress</h3><p class="muted small">${esc(saved.players.map((x) => x.name).join(", "))} · ${TOTAL_SLOTS * saved.players.length - saved.players.reduce((n, x) => n + totalOpen(x), 0)} of ${TOTAL_SLOTS * saved.players.length} picks made</p></div><div class="row"><button class="btn" data-act="resume">Resume</button><button class="btn ghost" data-act="discard">Discard</button></div></section>` : ""}
+    ${dailyCard()}
     <section class="card stack">
+      <h2>Your own draft</h2>
       <label class="field"><span class="label">Your name</span><input class="text" id="name1" maxlength="20" autocomplete="nickname" placeholder="Name" value="${esc(p.name)}" /></label>
       <div><div class="label">Players from</div><div class="era" role="group" aria-label="Roster era">${Object.entries(MODES)
         .map(([k, m]) => `<button data-act="mode" data-v="${k}" aria-pressed="${app.mode === k}"><strong>${m.label}</strong><span>${m.blurb}</span></button>`)
@@ -971,6 +1063,34 @@ function renderLobby() {
       <button class="btn ghost block" data-act="leave">Cancel</button>`
   );
   refreshStatus();
+}
+// A dare (someone's team to beat) or a reply (how a friend's team did against it).
+function renderDare() {
+  const { dare, reply } = app.invite;
+  if (dare.error || reply?.error) {
+    const old = dare.error === "old" || reply?.error === "old";
+    root.innerHTML = `<div class="lobby">${topbar()}<div class="center-col"><section class="card stack"><h1>${old ? "That team has changed" : "That link didn't work"}</h1>
+      <p class="muted">${old ? "NFL rosters were updated after this link was made, so the team in it can't be loaded." : "Part of it may be missing. Ask for it again, or play today's draft."}</p>
+      <button class="btn primary big block" data-act="leave">Go to today's draft</button></section></div></div>`;
+    return;
+  }
+  const label = MODES[dare.mode].label;
+  if (reply) {
+    const yours = dare.from === cleanName(app.profile.name, "");
+    root.innerHTML = `<div class="lobby">${topbar(`<span class="chip">${label}</span>`)}<div class="center-col"><section class="card stack">
+      <h1>${esc(reply.from)} took on ${yours ? "your" : `${esc(dare.from)}'s`} team</h1>
+      <div class="versus felt"><div class="p0"><span class="pname">${esc(reply.from)}</span><b>${reply.avg.toFixed(1)}</b></div><span class="muted">vs</span><div class="p1"><span class="pname">${esc(dare.from)}</span><b>${dare.avg.toFixed(1)}</b></div></div>
+      <p class="muted">Average overall. The games decide it: head to head, a 17-game season and the playoffs.</p>
+      <button class="btn primary big block" data-act="watch">Watch what happened</button><button class="btn ghost block" data-act="leave">Go to the home page</button></section></div></div>`;
+    return;
+  }
+  const slots = dare.picks.map((p) => getEntry(p.id));
+  root.innerHTML = `<div class="lobby">${topbar(`<span class="chip">${label}</span>`)}<div class="center-col"><section class="card stack">
+    <h1>${esc(dare.from)} dares you to beat this team</h1>
+    <div class="felt target"><b class="t-avg">${dare.avg.toFixed(1)}</b><span>average overall</span>
+      <div class="pips">${slots.map((e) => `<i class="full ${tierOf(e.ovr)}"><span>${e.pos}</span><b>${e.ovr}</b></i>`).join("")}</div></div>
+    <p class="muted">You get the same wheel and the same $${STARTING_BUDGET}. Outbid a computer for your nine, then your team plays ${esc(dare.from)}'s. You'll see the names at the end.${isToday(dare) ? " This is today's wheel, so it counts as your draft for today too." : ""}</p>
+    <button class="btn primary big block" data-act="take-dare">Draft my team</button><button class="btn ghost block" data-act="leave">Go to the home page</button></section></div></div>`;
 }
 function renderJoin() {
   const inv = app.invite;
@@ -1482,13 +1602,64 @@ function applyLegacy(g) {
   }
   return { before: entry.before, after: entry.after, tier: legacyTier(entry.after), oppBefore: others[0].before, oppAfter: others[0].after, others };
 }
+// ---------- sending your team ----------
+// The team worth sending from this game: yours, or the winner's when several people share the device.
+const senderSeat = (g) => mySeat(g) ?? g.results.winner;
+function dareUrl(code, from, reply = null) {
+  const qs = new URLSearchParams({ t: code, n: from });
+  if (reply) {
+    qs.set("a", reply.code);
+    qs.set("b", reply.from);
+  }
+  return `${siteLink()}dare/?${qs.toString()}`;
+}
+const teamCode = (g, i) => encodeTeam(g.mode, g.seed, g.players[i].lineup);
+function dareMessage(g) {
+  const i = senderSeat(g);
+  const p = g.players[i];
+  return { text: `I drafted a ${avgOf(p).toFixed(1)} overall NFL team for $${STARTING_BUDGET - p.budget}. Same wheel, same money. Beat it:`, url: dareUrl(teamCode(g, i), p.name) };
+}
+function replyMessage(g) {
+  const s = seasonLine(g.results.seasons[0]);
+  const won = g.results.winner === 0;
+  return {
+    text: won ? `My team just beat yours. We went ${s.rec}. Watch it, then take your revenge:` : `Your team survived. Mine went ${s.rec}. Watch it:`,
+    url: dareUrl(g.dare.code, g.dare.from, { code: teamCode(g, 0), from: g.players[0].name })
+  };
+}
+function dailyMessage(mode, day = dayKey()) {
+  const d = app.profile.daily;
+  const r = d.done[`${day}:${mode}`];
+  return r ? { text: dailyText(day, MODES[mode].label, r, liveStreak(d, day)), url: dareUrl(r.code, app.profile.name) } : null;
+}
+// Phones get the system share sheet. Elsewhere: the message, a copy button and two places to post it.
+async function send(msg, title) {
+  if (!msg) return;
+  if (typeof navigator.share === "function" && matchMedia("(pointer: coarse)").matches) {
+    try {
+      return await navigator.share(msg);
+    } catch (e) {
+      if (e?.name === "AbortError") return;
+    }
+  }
+  const full = `${msg.text}\n${msg.url}`;
+  app.ui.message = full;
+  const q = encodeURIComponent(full);
+  openSheet(`<h2>${esc(title)}</h2><p class="message">${esc(msg.text)}<br /><span class="muted">${esc(msg.url.replace(/^https?:\/\//, "").replace(/\?.*/, ""))}</span></p>
+    <button class="btn primary block" data-act="copy-message">Copy message and link</button>
+    <div class="row even"><a class="btn linkbtn" target="_blank" rel="noopener" href="https://wa.me/?text=${q}">WhatsApp</a><a class="btn linkbtn" target="_blank" rel="noopener" href="https://x.com/intent/post?text=${q}">Post on X</a></div>
+    <button class="btn ghost block" data-act="close-modal">Close</button>`);
+}
+
 // Record what this draft did for you, once: legacy online, the computer record, trophies.
 function settleUp(g) {
   const me = mySeat(g);
   const prof = app.profile;
   const done = { me, legacy: applyLegacy(g), cpuRecord: null, trophies: [] };
+  if (g.faceoff === "reply") return done;
+  if (g.daily) recordDaily(prof.daily, g.daily, g.mode, dailyResult(g));
   const cpuOnly = local() && me != null && Object.keys(g.cpus || {}).length === g.players.length - 1;
-  const key = String(g.seed);
+  const key = `${g.faceoff ? "dare" : ""}${g.seed}`;
   if (me != null && !prof.counted.includes(key)) {
     prof.counted = [key, ...prof.counted].slice(0, 20);
     if (cpuOnly && !g.takeover) {
@@ -1518,7 +1689,7 @@ function renderResults(g) {
   }
   ui.show?.stop();
   document.getElementById("seats").hidden = true;
-  ui.show = mountResults(document.getElementById("view"), ui.stage, { g, role: app.role, wantsRematch: ui.wantsRematch, ...ui.done });
+  ui.show = mountResults(document.getElementById("view"), ui.stage, { g, role: app.role, wantsRematch: ui.wantsRematch, boards: g.faceoff ? g.players.map((_, i) => boardHtml(g, i)).join("") : "", otherDaily: g.daily ? Object.keys(MODES).find((m) => !app.profile.daily.done[`${g.daily}:${m}`]) : null, ...ui.done });
   window.scrollTo({ top: 0 });
 }
 
@@ -1554,6 +1725,14 @@ function refreshStart() {
   const h = document.getElementById("start-hint");
   if (h) h.textContent = !p.name.trim() ? "Enter your name to start." : !app.mode ? "Choose Current or All-Time to start." : "";
 }
+modal.addEventListener("input", (e) => {
+  if (e.target.id !== "name-ask") return;
+  app.profile.name = e.target.value.slice(0, 20);
+  modal.querySelector('[data-act="name-done"]').disabled = !app.profile.name.trim();
+});
+modal.addEventListener("keydown", (e) => {
+  if (e.target.id === "name-ask" && e.key === "Enter" && app.profile.name.trim()) ACTS["name-done"]();
+});
 root.addEventListener("input", (e) => {
   const el = e.target;
   if (el.id === "name1") {
@@ -1608,6 +1787,28 @@ const ACTS = {
   "cpu-level": homeAct((_b, v) => (app.profile.level = v)),
   "seat-kind": homeAct((b, v) => (app.seats[Number(b.dataset.i)].cpu = v === "cpu")),
   "seat-level": homeAct((b, v) => (app.seats[Number(b.dataset.i)].level = v)),
+  daily: (_b, _g, v) => startDaily(v),
+  "share-daily": (_b, _g, v) => send(dailyMessage(v), "Share today's draft"),
+  "name-done": () => {
+    saveProfile();
+    closeSheet();
+    app.afterName?.();
+    app.afterName = null;
+  },
+  "take-dare": () => startDare(app.invite.dare),
+  watch: () => watchReply(app.invite),
+  "dare-friend": (_b, g) => send(dareMessage(g), "Dare a friend"),
+  "send-reply": (_b, g) => send(replyMessage(g), `Tell ${g.dare.from}`),
+  "dare-again": (_b, g) => startDare(g.dare),
+  "copy-message": async () => {
+    try {
+      await navigator.clipboard.writeText(app.ui.message);
+      closeSheet();
+      toast("Copied. Paste it to a friend.");
+    } catch (_e) {
+      toast("Copying is blocked here. Select the message instead.");
+    }
+  },
   tutorial: () => openTutorial(modal, { n: app.profile.play === "cpu" ? app.cpuCount + 1 : app.profile.play === "local" ? app.count : 2, which: "full", ui: tutorialUi(), finalLabel: "Done" }),
   host: () => { saveProfile(); startHosting(); },
   local: () => { saveProfile(); startLocal(); },
@@ -1664,7 +1865,7 @@ const ACTS = {
     const mode = b.dataset.mode;
     if (local()) {
       app.mode = mode;
-      const next = createGame({ mode, players: g.players.map((p) => ({ name: p.name })), ranked: false });
+      const next = createGame({ mode, players: g.players.map((p) => ({ name: p.name })), ranked: false, wheel: true });
       next.cpus = g.cpus;
       newGame(next);
     } else if (app.role === "host") {
@@ -1722,6 +1923,17 @@ function boot() {
     if (session.get("nflad:accepted") === join && app.profile.name.trim()) acceptInvite();
     return;
   }
+  if (params.has("t")) {
+    const dare = loadDare(params.get("t"), params.get("n"));
+    const reply = params.has("a") ? loadDare(params.get("a"), params.get("b")) : null;
+    // Both teams in a reply have to come from the same draft.
+    if (reply && !reply.error && !dare.error && (reply.mode !== dare.mode || reply.seed !== dare.seed)) reply.error = "bad";
+    app.invite = { dare, reply };
+    app.screen = "dare";
+    return render();
+  }
+  const daily = location.hash.match(/^#daily-(current|alltime)$/);
+  if (daily && resumeLocal(`${DAILY_KEY}:${daily[1]}`)) return render();
   const hostMatch = location.hash.match(/^#host=([a-z0-9]{6,16})$/);
   if (hostMatch && resumeHost(hostMatch[1])) return render();
   if (location.hash === "#local" && resumeLocal()) return render();

@@ -19,6 +19,10 @@ A static, dependency-free browser game (vanilla ES modules, no framework, no bui
 - `bits.mjs`: shared markup (logos, faces, player cards) and `put`, which only touches the page when content changed.
 - `wheel.mjs`, `fx.mjs`: the wheel; sounds, vibration, confetti and number rolls. All respect reduced motion.
 - `results.mjs`, `trophies.mjs`: the results show; trophies and draft awards. `cpu.mjs` also holds `pickVerdict` and `safeMove`.
+- `dare.mjs`: dare links (a whole team in the URL, checked on the way in), today's draft and share messages. No server.
+  `faceOff` in the engine plays two linked teams; both people must see the same result, so keep it deterministic.
+  Changing `TEAMS` order or the code format breaks links already sent. `dare/index.html` mirrors `index.html` with its own
+  link preview, so change both together.
 - A draft must never stall: the shot clock, `AWAY_MS` and `safeMove` move it on when a player is slow or gone.
 - Popup and move buttons ignore taps for a moment after each move (`ui.lockUntil`), so a double tap can't act for the next player.
 

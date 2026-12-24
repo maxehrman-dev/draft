@@ -244,11 +244,29 @@ function playoffs(body, tl, { g }, res) {
 }
 
 // ---------- 4. final ----------
+// One main button, whichever keeps the game going: answer the dare, send your team, or run it back.
+// It stays pinned to the bottom of the screen; the rest sit at the end of the page.
+function endButtons({ g, me, role, wantsRematch, otherDaily }, winner) {
+  const btn = (act, label, attrs = "") => ({ act, label, attrs });
+  const image = btn("share", "Share the result image");
+  if (g.faceoff === "answer") return [btn("send-reply", `Send ${g.dare.from} the result`), btn("dare-again", `Try ${g.dare.from}'s team again`), btn("dare-friend", "Dare someone else with your team"), image];
+  if (g.faceoff === "reply") return [btn("dare-again", `Take on ${g.dare.from}'s team`), image];
+  if (g.daily) return [btn("share-daily", "Share today's draft", `data-v="${g.mode}"`), ...(otherDaily ? [btn("daily", `Play today's ${MODES[otherDaily].label} draft`, `data-v="${otherDaily}"`)] : []), image];
+  const other = g.mode === "current" ? "alltime" : "current";
+  const dare = btn("dare-friend", me == null ? `Dare a friend to beat ${g.players[winner].name}'s team` : "Dare a friend to beat your team");
+  if (role === "guest") return [btn("ask-rematch", "Ask for a rematch"), dare, image];
+  // After beating the computer, showing off comes first. After a loss, another go does.
+  const again = btn("rematch", "Run it back", `data-mode="${g.mode}"`);
+  const first = role === "local" && me === winner && !wantsRematch ? [dare, again] : [again, dare];
+  return [...first, image, btn("rematch", `Rematch with ${MODES[other].label} rosters`, `data-mode="${other}"`)];
+}
+const button = (b, cls) => `<button class="btn ${cls} block" data-act="${b.act}" ${b.attrs}>${esc(b.label)}</button>`;
 function final(body, tl, ctx, res) {
-  const { g, me, legacy, cpuRecord, trophies, role, wantsRematch } = ctx;
+  const { g, me, legacy, cpuRecord, trophies, role } = ctx;
   const w = res.winner;
   const many = res.places.length > 2;
   const best = lineupEntries(g.players[w]).sort((a, b) => b.ovr - a.ovr).slice(0, 3);
+  const [main, ...more] = endButtons(ctx, w);
   const celebrate = me == null || me === w;
   const place = (i, k) => {
     const s = res.seasons[i];
@@ -256,10 +274,9 @@ function final(body, tl, ctx, res) {
   };
   const sb = res.playoffGames.find((p) => p.round === 3);
   const sbUser = sb.home.startsWith("U") || sb.away.startsWith("U");
-  const other = g.mode === "current" ? "alltime" : "current";
   body.innerHTML = `
     <section class="winner felt">
-      <h1>${esc(g.players[w].name)} wins the draft</h1>
+      <h1>${g.faceoff ? (me === w ? `You beat ${esc(g.players[1 - w].name)}'s team` : `${esc(g.players[w].name)}'s team wins`) : `${esc(g.players[w].name)} wins the draft`}</h1>
       <p>${esc(res.reason)}${res.showdown ? `. Head to head: ${res.showdown.score[res.showdown.winner]}-${res.showdown.score[1 - res.showdown.winner]} ${esc(g.players[res.showdown.winner].name)}` : ""}.</p>
       <div class="fan">${best.map((e) => `<div class="pc ${tierOf(e.ovr)}">${cardInner(e)}</div>`).join("")}</div>
     </section>
@@ -270,15 +287,14 @@ function final(body, tl, ctx, res) {
     ${legacy ? `<section class="card legacy-move"><div><div class="small muted">Your legacy</div><div class="num" id="leg">${legacy.before}</div><div class="small muted">${legacyTier(legacy.after)}</div></div><b class="delta ${legacy.after >= legacy.before ? "up" : "down"}">${legacy.after >= legacy.before ? "+" : ""}${legacy.after - legacy.before}</b></section>` : ""}
     ${cpuRecord ? `<section class="card legacy-move"><div><div class="small muted">Against the computer</div><div class="record">${cpuRecord.w}-${cpuRecord.l}</div></div><b class="delta ${cpuRecord.streak ? "up" : ""}">${cpuRecord.streak > 1 ? `${cpuRecord.streak} wins in a row` : ""}</b></section>` : ""}
     ${trophies.length ? `<section class="card new-trophies"><h3>New ${trophies.length === 1 ? "trophy" : "trophies"}</h3><ul>${trophies.map((t) => `<li><b>${esc(t.name)}</b><span class="muted small">${esc(t.how)}</span></li>`).join("")}</ul></section>` : ""}
+    ${ctx.boards || ""}
     <section class="card"><h3>Best of the draft</h3><ul class="awards">${draftAwards(g)
       .map((a) => `<li>${faceHtml(a.e)}<div><span class="small muted">${a.title}</span><b>${esc(a.e.name)}</b><span class="small"><span class="pname p${a.i}">${esc(g.players[a.i].name)}</span> · ${esc(a.note)}</span></div></li>`)
       .join("")}</ul></section>
-    <section class="stack">
-      ${role === "guest" ? "" : `${wantsRematch ? `<p class="center">${esc(wantsRematch)} wants a rematch.</p>` : ""}<button class="btn primary big block" data-act="rematch" data-mode="${g.mode}">Run it back</button>`}
-      <button class="btn ${role === "guest" ? "primary big" : ""} block" data-act="share">Share the result</button>
-      ${role === "guest" ? `<button class="btn block" data-act="ask-rematch">Ask for a rematch</button>` : `<button class="btn block" data-act="rematch" data-mode="${other}">Rematch with ${MODES[other].label} rosters</button>`}
+    <section class="stack">${more.map((b) => button(b, "")).join("")}
       <button class="btn ghost block" data-act="leave">Back to home</button>
-    </section>`;
+    </section>
+    <div class="dock">${ctx.wantsRematch ? `<p class="center">${esc(ctx.wantsRematch)} wants a rematch.</p>` : ""}${button(main, "primary big")}</div>`;
   tl.add(200, () => {
     if (celebrate) { sfx.fanfare(); confetti(); buzz([60, 40, 60, 40, 140]); } else sfx.sad();
     if (legacy) rollNumber(body.querySelector("#leg"), legacy.before, legacy.after, 1100);

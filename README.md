@@ -29,6 +29,7 @@ No build step and no dependencies. Deploy the folder as a static site; `vercel.j
 | `engine.mjs` | Rules for 2 to 4 seats, seeded randomness, game, season and playoff simulation, ratings. Pure, so it runs in Node |
 | `bits.mjs`, `wheel.mjs`, `fx.mjs` | Shared markup and player cards; the wheel; sound, vibration and confetti |
 | `results.mjs`, `trophies.mjs` | The results show; trophies and draft awards |
+| `dare.mjs`, `dare/index.html`, `og-dare.jpg` | Dare links and today's draft: teams travel inside the link, no server; page and image for link previews |
 | `cpu.mjs` | Computer players, fair prices, and the automatic move for absent players |
 | `tutorial.mjs` | First-run tutorial |
 | `net.mjs` | Online play over PeerJS (WebRTC). `?transport=bc` uses BroadcastChannel so tabs on one machine can play (tests) |

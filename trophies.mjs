@@ -12,7 +12,9 @@ export const TROPHIES = [
   { id: "roller", name: "High roller", how: "Spend $10 or more on one player", test: (x) => x.picks.some((e) => e.price >= 10) },
   { id: "stacked", name: "Stacked", how: "Finish with an average overall of 88 or better", test: (x) => x.avg >= 88 },
   { id: "bargain", name: "Money left over", how: "Win with $5 or more unspent", test: (x) => x.won && x.budget >= 5 },
-  { id: "streak", name: "On a heater", how: "Win 3 in a row against the computer", test: (x) => x.streak >= 3 }
+  { id: "streak", name: "On a heater", how: "Win 3 in a row against the computer", test: (x) => x.streak >= 3 },
+  { id: "dare", name: "Called it", how: "Beat a friend's team from a dare link", test: (x) => x.won && x.dared },
+  { id: "daily", name: "Regular", how: "Play today's draft 7 days in a row", test: (x) => x.days >= 7 }
 ];
 
 // Adds anything newly earned to profile.trophies and returns it.
@@ -25,7 +27,9 @@ export function earnTrophies(profile, g, me) {
     avg: lineupAverage(p),
     budget: p.budget,
     levels: Object.values(g.cpus || {}),
-    streak: profile.cpu.streak
+    streak: profile.cpu.streak,
+    dared: g.faceoff === "answer",
+    days: profile.daily?.streak || 0
   };
   const fresh = TROPHIES.filter((t) => !profile.trophies[t.id] && t.test(x));
   for (const t of fresh) profile.trophies[t.id] = Date.now();

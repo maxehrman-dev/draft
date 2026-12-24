@@ -164,6 +164,32 @@ body.sending .lot .btn, body.sending .hub button { opacity: 0.6; pointer-events:
 .trophies .got b { color: var(--gold); }
 .trophies .got b::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--gold); }
 
+/* ---------- today's draft ---------- */
+.daily { border-color: var(--felt-line); background: var(--felt); }
+.daily .muted { color: var(--text); opacity: 0.8; }
+.daily-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.streak { color: var(--text); opacity: 1; }
+.daily-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+.daily-go, .daily-done { min-height: 84px; padding: 12px 14px; border-radius: var(--r); background: var(--bg2); text-align: left; }
+.daily-go { border: 2px solid var(--felt-line); transition: transform 0.12s var(--out); }
+.daily-go:active { transform: scale(0.97); }
+.daily strong { display: block; font: 700 20px/1.2 var(--head); }
+.daily-go span { font-size: 14px; }
+.d-rec { display: block; font: 700 32px/1.2 var(--head); font-variant-numeric: tabular-nums; }
+.daily-done .btn { margin-top: 12px; }
+
+/* ---------- dares ---------- */
+.target { padding: 20px 16px 16px; text-align: center; }
+.target > span { display: block; }
+.t-avg { display: block; font: 700 80px/1 var(--head); color: var(--gold); font-variant-numeric: tabular-nums; }
+.target .pips { margin-top: 16px; }
+.target .pips i { min-height: 48px; background: var(--shade); }
+.target .pips b { font-size: 16px; }
+.versus { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; padding: 20px 12px; text-align: center; }
+.versus .pname { display: block; overflow-wrap: anywhere; }
+.versus b { font: 700 48px/1.1 var(--head); color: var(--gold); font-variant-numeric: tabular-nums; }
+.message { padding: 14px; border-radius: var(--r); background: var(--bg2); white-space: pre-line; overflow-wrap: anywhere; user-select: text; }
+
 /* ---------- lobby ---------- */
 .center-col { max-width: 520px; margin: 8px auto 0; }
 .linkbox { display: flex; gap: 8px; }
